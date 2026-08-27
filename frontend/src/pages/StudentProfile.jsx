@@ -247,9 +247,29 @@ export const StudentProfile = () => {
 
           {/* Privacy & Security Section */}
           <div className="pt-6 border-t border-[#c6c6cd]/50 space-y-4">
-            <h3 className="font-headline-lg text-lg font-bold text-[#0f172a] dark:text-[#dae2fd]">
-              Confidentiality & Security Controls
-            </h3>
+            <div className="flex justify-between items-center">
+              <h3 className="font-headline-lg text-lg font-bold text-[#0f172a] dark:text-[#dae2fd]">
+                FERPA Privacy & Data Governance
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
+                    exportedAt: new Date().toISOString(),
+                    scholar: user,
+                    grievanceHistory: complaints
+                  }, null, 2));
+                  const a = document.createElement('a');
+                  a.href = dataStr;
+                  a.download = `Scholar_Data_Archive_${user.usn}.json`;
+                  a.click();
+                }}
+                className="text-xs font-label-caps uppercase text-[#6f5c24] dark:text-[#fbe09b] hover:underline flex items-center gap-1"
+              >
+                <span className="material-symbols-outlined text-[16px]">file_download</span>
+                <span>Download My Data Archive</span>
+              </button>
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <label className="flex items-start space-x-3 p-4 bg-[#fcf9f6] dark:bg-[#131b2e] border border-[#c6c6cd]/60 rounded cursor-pointer">
@@ -266,7 +286,7 @@ export const StudentProfile = () => {
                     Two-Factor Authentication (2FA)
                   </span>
                   <span className="font-metadata text-xs text-[#76777d]">
-                    Requires hardware key or institutional authenticator app.
+                    Requires hardware token or university authenticator code for session login.
                   </span>
                 </div>
               </label>
@@ -285,10 +305,43 @@ export const StudentProfile = () => {
                     Encrypted Email Audit Alerts
                   </span>
                   <span className="font-metadata text-xs text-[#76777d]">
-                    Receive instant notifications on case hearing timestamps.
+                    Receive PGP-signed notification emails on ombuds review timestamps.
                   </span>
                 </div>
               </label>
+
+              <label className="flex items-start space-x-3 p-4 bg-[#fcf9f6] dark:bg-[#131b2e] border border-[#c6c6cd]/60 rounded cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="anonymousDefault"
+                  checked={formData.anonymousDefault}
+                  onChange={handleChange}
+                  disabled={!isEditing}
+                  className="mt-0.5 rounded text-[#0f172a]"
+                />
+                <div>
+                  <span className="font-body-md text-xs font-semibold text-[#0f172a] dark:text-[#dae2fd] block">
+                    Default to Anonymous Whistleblower Mode
+                  </span>
+                  <span className="font-metadata text-xs text-[#76777d]">
+                    Automatically pre-selects identity redaction when opening new incident reports.
+                  </span>
+                </div>
+              </label>
+
+              <div className="p-4 bg-[#f0edea] dark:bg-[#1a233a] border border-[#c6c6cd]/60 rounded flex items-start space-x-3">
+                <span className="material-symbols-outlined text-[#6f5c24] dark:text-[#fbe09b] text-[20px] mt-0.5">
+                  policy
+                </span>
+                <div>
+                  <span className="font-body-md text-xs font-semibold text-[#0f172a] dark:text-[#dae2fd] block">
+                    Statutory FERPA Disclosure
+                  </span>
+                  <span className="font-metadata text-xs text-[#45464d] dark:text-[#c6c6cd]">
+                    All grievance submissions are strictly sealed under 34 CFR § 99.30 and may not be disclosed to prospective employers or external bodies.
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
 

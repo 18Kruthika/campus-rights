@@ -23,7 +23,7 @@ export const ReportIncident = () => {
     respondentRole: 'Department Body / Administrative Office',
     witnesses: '',
     isConfidential: true,
-    isAnonymous: false,
+    isAnonymous: !!user?.preferences?.anonymousSubmissionsDefault,
     policyCode: 'POL-14-B (Institutional Fee Transparency & Billing Notice)',
     desiredResolution: '',
     declaredTrue: false,

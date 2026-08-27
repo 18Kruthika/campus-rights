@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useCampusStore } from '../services/store';
 
 export const SignUp = () => {
-  const { signup } = useCampusStore();
+  const { signup, isDarkMode, toggleTheme } = useCampusStore();
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -65,7 +65,18 @@ export const SignUp = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#fcf9f6] dark:bg-[#121316] text-[#1c1c1a] dark:text-[#e2e2e5] flex items-center justify-center p-4 sm:p-8 selection:bg-[#f8dd98] selection:text-[#746128]">
+    <div className="min-h-screen bg-[#fcf9f6] dark:bg-[#121316] text-[#1c1c1a] dark:text-[#e2e2e5] flex items-center justify-center p-4 sm:p-8 selection:bg-[#f8dd98] selection:text-[#746128] relative">
+      {/* Top Floating Theme Toggle */}
+      <button
+        onClick={toggleTheme}
+        title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+        aria-label={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+        className="absolute top-4 right-4 z-50 flex items-center space-x-1.5 px-3 py-1.5 rounded-md border border-[#c6c6cd] dark:border-[#45464d] bg-[#ffffff] dark:bg-[#1e1f23] text-[#0f172a] dark:text-[#dae2fd] hover:bg-[#f0edea] dark:hover:bg-[#292a2e] shadow-sm transition-all text-xs font-label-caps uppercase"
+      >
+        <span>{isDarkMode ? '☀️' : '🌙'}</span>
+        <span>{isDarkMode ? 'Light' : 'Dark'}</span>
+      </button>
+
       <div className="w-full max-w-4xl grid md:grid-cols-12 border border-[#c6c6cd] dark:border-[#45464d] bg-[#ffffff] dark:bg-[#1e1f23] rounded-md shadow-2xl overflow-hidden">
         {/* Left Column: Academic Credentials Form (7 cols) */}
         <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center">

@@ -24,7 +24,11 @@ export const INITIAL_USER = {
     smsAlerts: false,
     anonymousSubmissionsDefault: false,
     darkMode: false,
-    twoFactorAuth: true
+    twoFactorAuth: true,
+    ferpaDirectoryMasking: true,
+    auditTrailLogging: true,
+    redactSensitiveLedgerItems: false,
+    retentionPeriod: "1_YEAR"
   }
 };
 

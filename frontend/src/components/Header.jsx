@@ -25,7 +25,7 @@ export const Header = ({ onSearch }) => {
   };
 
   return (
-    <header className="fixed top-0 right-0 left-0 lg:left-64 z-30 h-16 bg-[#fcf9f6] dark:bg-[#131b2e] border-b border-[#c6c6cd] dark:border-[#45464d] flex justify-between items-center px-4 sm:px-6 md:px-8 transition-colors duration-200">
+    <header className="fixed top-0 right-0 left-0 lg:left-64 z-30 h-16 bg-[#fcf9f6] dark:bg-[#131b2e] border-b border-[#c6c6cd] dark:border-[#45464d] flex justify-between items-center px-4 sm:px-6 md:px-8 transition-colors duration-200 shadow-2xs">
       {/* Title / Logo (Mobile + Desktop) */}
       <div className="flex items-center space-x-3 shrink-0">
         <Link to="/dashboard" className="font-headline-lg text-lg sm:text-xl md:text-2xl font-bold text-[#0f172a] dark:text-[#dae2fd] hover:opacity-90 whitespace-nowrap">
@@ -56,7 +56,7 @@ export const Header = ({ onSearch }) => {
         <button
           onClick={() => switchRole(user.role === 'ADMIN' ? 'STUDENT' : 'ADMIN')}
           title={`Switch to ${user.role === 'ADMIN' ? 'Student View' : 'Admin Oversight View'}`}
-          className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1 text-xs font-label-caps uppercase rounded border border-[#c6c6cd] dark:border-[#45464d] bg-[#f0edea] dark:bg-[#1e293b] text-[#0f172a] dark:text-[#bec6e0] hover:bg-[#eae8e5] transition-colors whitespace-nowrap"
+          className="hidden md:flex items-center space-x-1.5 px-2.5 py-1 text-xs font-label-caps uppercase rounded border border-[#c6c6cd] dark:border-[#45464d] bg-[#f0edea] dark:bg-[#1e293b] text-[#0f172a] dark:text-[#bec6e0] hover:bg-[#eae8e5] dark:hover:bg-[#292a2e] transition-colors whitespace-nowrap"
         >
           <span className="material-symbols-outlined text-[16px]">
             {user.role === 'ADMIN' ? 'school' : 'shield'}
@@ -64,14 +64,18 @@ export const Header = ({ onSearch }) => {
           <span>{user.role === 'ADMIN' ? 'Student View' : 'Admin View'}</span>
         </button>
 
-        {/* Theme Toggle */}
+        {/* Prominent Theme Toggle Button (Light ☀️ / Dark 🌙) */}
         <button
           onClick={toggleTheme}
-          aria-label="Toggle Theme"
-          className="text-[#45464d] dark:text-[#bec6e0] hover:bg-[#f0edea] dark:hover:bg-[#1e293b] p-2 rounded-full transition-colors"
+          title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          aria-label={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md border border-[#c6c6cd] dark:border-[#45464d] bg-[#f0edea] dark:bg-[#1e293b] text-[#0f172a] dark:text-[#dae2fd] hover:bg-[#eae8e5] dark:hover:bg-[#292a2e] active:scale-95 transition-all group"
         >
-          <span className="material-symbols-outlined text-[20px]">
-            {isDarkMode ? 'light_mode' : 'dark_mode'}
+          <span className="text-base leading-none transition-transform group-hover:rotate-12">
+            {isDarkMode ? '☀️' : '🌙'}
+          </span>
+          <span className="hidden sm:inline-block font-label-caps text-[11px] uppercase tracking-wider font-semibold">
+            {isDarkMode ? 'Light' : 'Dark'}
           </span>
         </button>
 
@@ -115,7 +119,7 @@ export const Header = ({ onSearch }) => {
                     }`}
                   >
                     <div className="flex items-start space-x-2.5">
-                      <span className="material-symbols-outlined text-[18px] text-[#6f5c24] mt-0.5">
+                      <span className="material-symbols-outlined text-[18px] text-[#6f5c24] dark:text-[#fbe09b] mt-0.5">
                         {n.type === 'hearing' ? 'event' : n.type === 'message' ? 'mail' : 'info'}
                       </span>
                       <div className="flex-1 min-w-0">
