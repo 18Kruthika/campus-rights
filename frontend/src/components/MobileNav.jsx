@@ -1,14 +1,31 @@
 import React from 'react';
 import { NavLink, Link } from 'react-router-dom';
+import { useCampusStore } from '../services/store';
 
 export const MobileNav = () => {
-  const items = [
+  const { user } = useCampusStore();
+
+  if (!user) return null;
+
+  const isStudent = user.role === 'STUDENT';
+  const isAdmin = user.role === 'ADMIN';
+
+  const studentItems = [
     { to: "/dashboard", icon: "home", label: "Home" },
     { to: "/complaints", icon: "description", label: "Reports" },
     { to: "/report", icon: "add_circle", label: "File", isHighlight: true },
     { to: "/ai-assistant", icon: "chat_bubble", label: "AI Advisor" },
     { to: "/profile", icon: "person", label: "Profile" },
   ];
+
+  const adminItems = [
+    { to: "/admin", icon: "admin_panel_settings", label: "Admin" },
+    { to: "/history", icon: "gavel", label: "Case Triage" },
+    { to: "/ai-assistant", icon: "chat_bubble", label: "Advisor" },
+    { to: "/profile", icon: "person", label: "Profile" },
+  ];
+
+  const items = isAdmin ? adminItems : studentItems;
 
   return (
     <nav className="lg:hidden fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 py-2 bg-[#fcf9f6] dark:bg-[#131b2e] border-t border-[#c6c6cd] dark:border-[#45464d] shadow-lg">

@@ -58,9 +58,13 @@ export const SignUp = () => {
 
     setIsLoading(true);
     setTimeout(() => {
-      signup(formData);
+      const res = signup(formData);
       setIsLoading(false);
-      navigate('/dashboard');
+      if (res && res.role === 'ADMIN') {
+        navigate('/admin');
+      } else {
+        navigate('/dashboard');
+      }
     }, 600);
   };
 

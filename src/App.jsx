@@ -1,122 +1,123 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, Outlet } from 'react-router-dom';
+import { StoreProvider, useCampusStore } from './services/store';
+import { Layout } from './components/Layout';
+import { Login } from './pages/Login';
+import { SignUp } from './pages/SignUp';
+import { Dashboard } from './pages/Dashboard';
+import { ReportIncident } from './pages/ReportIncident';
+import { ComplaintDetails } from './pages/ComplaintDetails';
+import { AIAssistant } from './pages/AIAssistant';
+import { StudentProfile } from './pages/StudentProfile';
+import { History } from './pages/History';
+import { AdminDashboard } from './pages/AdminDashboard';
+
+/**
+ * ProtectedRoute Component:
+ * - Directs unauthenticated users to /login
+ * - Enforces role-based access control (Student vs Admin)
+ * - Redirects mismatched role attempts back to appropriate dashboard
+ */
+export const ProtectedRoute = ({ allowedRoles, children }) => {
+  const { isAuthenticated, user } = useCampusStore();
+  const location = useLocation();
+
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    if (user.role === 'ADMIN') {
+      return <Navigate to="/admin" replace />;
+    } else {
+      return <Navigate to="/dashboard" replace />;
+    }
+  }
+
+  return children ? children : <Outlet />;
+};
+
+/**
+ * RootRedirect Component:
+ * Dynamically routes to /admin for Admins and /dashboard for Students, or /login if unauthenticated.
+ */
+const RootRedirect = () => {
+  const { isAuthenticated, user } = useCampusStore();
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/login" replace />;
+  }
+  if (user.role === 'ADMIN') {
+    return <Navigate to="/admin" replace />;
+  }
+  return <Navigate to="/dashboard" replace />;
+};
 
 function App() {
-  const [count, setCount] = useState(0)
-
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <StoreProvider>
+      <BrowserRouter>
+        <Routes>
+          {/* Public Auth Routes */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<SignUp />} />
 
-      <div className="ticks"></div>
+          {/* Authenticated Portal Shell (Protected) */}
+          <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+            {/* Root Dispatcher */}
+            <Route path="/" element={<RootRedirect />} />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+            {/* Student-Exclusive Routes */}
+            <Route path="/dashboard" element={
+              <ProtectedRoute allowedRoles={['STUDENT']}>
+                <Dashboard />
+              </ProtectedRoute>
+            } />
+            <Route path="/student" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/student/dashboard" element={
+              <ProtectedRoute allowedRoles={['STUDENT']}>
+                <Dashboard />
+              </ProtectedRoute>
+            } />
+            <Route path="/report" element={
+              <ProtectedRoute allowedRoles={['STUDENT']}>
+                <ReportIncident />
+              </ProtectedRoute>
+            } />
+            <Route path="/student/report" element={
+              <ProtectedRoute allowedRoles={['STUDENT']}>
+                <ReportIncident />
+              </ProtectedRoute>
+            } />
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+            {/* Admin-Exclusive Routes */}
+            <Route path="/admin" element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminDashboard />
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/dashboard" element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminDashboard />
+              </ProtectedRoute>
+            } />
+
+            {/* Shared Authenticated Routes (Accessible to both Student and Admin) */}
+            <Route path="/complaints" element={<History />} />
+            <Route path="/student/complaints" element={<History />} />
+            <Route path="/complaints/:id" element={<ComplaintDetails />} />
+            <Route path="/ai-assistant" element={<AIAssistant />} />
+            <Route path="/student/ai-assistant" element={<AIAssistant />} />
+            <Route path="/profile" element={<StudentProfile />} />
+            <Route path="/student/profile" element={<StudentProfile />} />
+            <Route path="/history" element={<History />} />
+          </Route>
+
+          {/* Catch-all */}
+          <Route path="*" element={<RootRedirect />} />
+        </Routes>
+      </BrowserRouter>
+    </StoreProvider>
+  );
 }
 
-export default App
+export default App;

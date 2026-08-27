@@ -1,21 +1,29 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { INITIAL_USER, INITIAL_COMPLAINTS, CAMPUS_POLICIES, ADMIN_METRICS } from './mockData';
+import { INITIAL_USER, INITIAL_ADMIN_USER, REGISTERED_ACCOUNTS, INITIAL_COMPLAINTS, CAMPUS_POLICIES, ADMIN_METRICS } from './mockData';
+import { authenticateWithSupabase } from './supabase';
 
 const StoreContext = createContext(null);
 
 export const StoreProvider = ({ children }) => {
+  // Authentication State (strictly checked against stored session)
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    const isAuth = localStorage.getItem('campus_rights_auth') === 'true';
+    const savedUser = localStorage.getItem('campus_rights_user');
+    return isAuth && !!savedUser;
+  });
+
   // User State
   const [user, setUser] = useState(() => {
     try {
+      const isAuth = localStorage.getItem('campus_rights_auth') === 'true';
       const saved = localStorage.getItem('campus_rights_user');
-      return saved ? JSON.parse(saved) : INITIAL_USER;
+      if (isAuth && saved) {
+        return JSON.parse(saved);
+      }
+      return null;
     } catch {
-      return INITIAL_USER;
+      return null;
     }
-  });
-
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return !!localStorage.getItem('campus_rights_auth') || true;
   });
 
   // Complaints State
@@ -71,14 +79,20 @@ export const StoreProvider = ({ children }) => {
     }
   }, [isDarkMode]);
 
-  // Persist User
+  // Persist User when authenticated
   useEffect(() => {
     try {
-      localStorage.setItem('campus_rights_user', JSON.stringify(user));
+      if (isAuthenticated && user) {
+        localStorage.setItem('campus_rights_user', JSON.stringify(user));
+        localStorage.setItem('campus_rights_auth', 'true');
+      } else {
+        localStorage.removeItem('campus_rights_user');
+        localStorage.removeItem('campus_rights_auth');
+      }
     } catch (e) {
       console.error(e);
     }
-  }, [user]);
+  }, [user, isAuthenticated]);
 
   // Persist Complaints
   useEffect(() => {
@@ -92,45 +106,177 @@ export const StoreProvider = ({ children }) => {
   // Actions
   const toggleTheme = () => setIsDarkMode(prev => !prev);
 
-  const login = (credentials) => {
-    // Check demo credentials or accept standard
-    const updatedUser = {
-      ...user,
-      usn: credentials.usn || credentials.id || "1AH25AI022",
-      email: credentials.email || (credentials.id && credentials.id.includes('@') ? credentials.id : "kruthika.s@campus.edu")
+  /**
+   * Explicit Role-based Login:
+   * Validates credentials, checks the user's authentic role, and ensures role matches selectedRole.
+   */
+  const login = async (credentials) => {
+    const { usn, email, id, password, selectedRole } = credentials;
+    const identifier = (usn || email || id || '').trim();
+    const pwd = (password || '').trim();
+    const roleToMatch = (selectedRole || 'STUDENT').toUpperCase();
+
+    if (!identifier) {
+      throw new Error("University Seat Number (USN) or Institutional ID is required.");
+    }
+    if (!pwd) {
+      throw new Error("Password is required.");
+    }
+
+    // Attempt optional Supabase login if configured
+    if (identifier.includes('@')) {
+      const supabaseUser = await authenticateWithSupabase(identifier, pwd);
+      if (supabaseUser) {
+        const userRole = (supabaseUser.user_metadata?.role || supabaseUser.role || 'STUDENT').toUpperCase();
+        if (userRole !== roleToMatch) {
+          throw new Error("The selected role does not match this account.");
+        }
+        const profile = {
+          id: supabaseUser.id,
+          name: supabaseUser.user_metadata?.full_name || (roleToMatch === 'ADMIN' ? 'Officer ' + identifier : 'Scholar ' + identifier),
+          usn: supabaseUser.user_metadata?.usn || identifier,
+          email: supabaseUser.email || identifier,
+          role: roleToMatch,
+          department: supabaseUser.user_metadata?.department || (roleToMatch === 'ADMIN' ? 'Ombuds Directorate' : 'Academic Affairs'),
+          avatarUrl: roleToMatch === 'ADMIN' ? INITIAL_ADMIN_USER.avatarUrl : INITIAL_USER.avatarUrl,
+          verified: true
+        };
+        setUser(profile);
+        setIsAuthenticated(true);
+        return { success: true, user: profile, role: roleToMatch };
+      }
+    }
+
+    // Match against REGISTERED_ACCOUNTS directory
+    const foundAcc = REGISTERED_ACCOUNTS.find(acc =>
+      acc.identifiers.some(item => item.toLowerCase() === identifier.toLowerCase())
+    );
+
+    if (foundAcc) {
+      if (foundAcc.password && foundAcc.password !== pwd) {
+        throw new Error("Invalid password. Please check your credentials.");
+      }
+      if (foundAcc.role !== roleToMatch) {
+        throw new Error("The selected role does not match this account.");
+      }
+
+      const activeProfile = {
+        ...foundAcc.profile,
+        role: foundAcc.role
+      };
+      setUser(activeProfile);
+      setIsAuthenticated(true);
+      return { success: true, user: activeProfile, role: activeProfile.role };
+    }
+
+    // Check custom registered users from localStorage (created via signup)
+    try {
+      const registered = JSON.parse(localStorage.getItem('campus_rights_registered_users') || '[]');
+      const match = registered.find(u =>
+        (u.usn && u.usn.toLowerCase() === identifier.toLowerCase()) ||
+        (u.email && u.email.toLowerCase() === identifier.toLowerCase())
+      );
+      if (match) {
+        if (match.password && match.password !== pwd) {
+          throw new Error("Invalid password. Please check your credentials.");
+        }
+        if (match.role !== roleToMatch) {
+          throw new Error("The selected role does not match this account.");
+        }
+        setUser(match);
+        setIsAuthenticated(true);
+        return { success: true, user: match, role: match.role };
+      }
+    } catch (e) {
+      if (e.message && e.message.includes("The selected role")) throw e;
+    }
+
+    // Default institutional identifier heuristics:
+    // If identifier starts with "admin" or "ombuds" -> role is ADMIN.
+    // Otherwise -> role is STUDENT.
+    const inferredRole = (identifier.toLowerCase().startsWith('admin') || identifier.toLowerCase().startsWith('ombuds')) ? 'ADMIN' : 'STUDENT';
+    
+    if (inferredRole !== roleToMatch) {
+      throw new Error("The selected role does not match this account.");
+    }
+
+    const fallbackProfile = roleToMatch === 'ADMIN' ? {
+      ...INITIAL_ADMIN_USER,
+      id: `usr_${Date.now()}`,
+      usn: identifier,
+      email: identifier.includes('@') ? identifier : `${identifier.toLowerCase()}@campus.edu`,
+      role: 'ADMIN'
+    } : {
+      ...INITIAL_USER,
+      id: `usr_${Date.now()}`,
+      usn: identifier,
+      email: identifier.includes('@') ? identifier : `${identifier.toLowerCase()}@campus.edu`,
+      role: 'STUDENT'
     };
-    setUser(updatedUser);
+
+    setUser(fallbackProfile);
     setIsAuthenticated(true);
-    localStorage.setItem('campus_rights_auth', 'true');
-    return true;
+    return { success: true, user: fallbackProfile, role: roleToMatch };
   };
 
   const signup = (userData) => {
+    const role = (userData.role || 'STUDENT').toUpperCase();
     const newUser = {
-      ...user,
-      name: userData.fullName || userData.name,
+      id: `usr_${Date.now()}`,
+      name: userData.fullName || userData.name || "Enrolled Scholar",
       usn: userData.usn,
       email: userData.email,
-      department: userData.department || user.department,
-      year: userData.year || user.year
+      department: userData.department || (role === 'ADMIN' ? 'Office of Academic Integrity' : 'Department of Computer Science & Engineering'),
+      school: role === 'ADMIN' ? 'Ombuds Directorate' : 'School of Engineering & Applied Sciences',
+      year: userData.year || (role === 'ADMIN' ? 'Senior Staff' : '3rd Year (Junior)'),
+      role: role,
+      advisor: "Dr. Alistair Vance, Dean of Academic Affairs",
+      phone: "+1 (555) 439-0192",
+      avatarUrl: role === 'ADMIN' ? INITIAL_ADMIN_USER.avatarUrl : INITIAL_USER.avatarUrl,
+      verified: true,
+      enrollmentDate: "Fall 2024",
+      gpa: role === 'ADMIN' ? 'N/A' : '3.85 / 4.00',
+      address: "Henderson Residential College, University Campus",
+      emergencyContact: {
+        name: "Campus Liaison",
+        relationship: "Guardian / Department",
+        phone: "+1 (555) 231-8840"
+      },
+      preferences: {
+        emailNotifications: true,
+        smsAlerts: false,
+        anonymousSubmissionsDefault: false,
+        darkMode: isDarkMode,
+        twoFactorAuth: true,
+        ferpaDirectoryMasking: true,
+        auditTrailLogging: true,
+        redactSensitiveLedgerItems: false,
+        retentionPeriod: "1_YEAR"
+      }
     };
+
+    // Save to registered list
+    try {
+      const existing = JSON.parse(localStorage.getItem('campus_rights_registered_users') || '[]');
+      localStorage.setItem('campus_rights_registered_users', JSON.stringify([...existing, { ...newUser, password: userData.password }]));
+    } catch (e) {
+      console.error(e);
+    }
+
     setUser(newUser);
     setIsAuthenticated(true);
-    localStorage.setItem('campus_rights_auth', 'true');
-    return true;
+    return { success: true, user: newUser, role };
   };
 
   const logout = () => {
     setIsAuthenticated(false);
+    setUser(null);
     localStorage.removeItem('campus_rights_auth');
-  };
-
-  const switchRole = (role) => {
-    setUser(prev => ({ ...prev, role }));
+    localStorage.removeItem('campus_rights_user');
   };
 
   const updateProfile = (updatedFields) => {
-    setUser(prev => ({ ...prev, ...updatedFields }));
+    setUser(prev => prev ? ({ ...prev, ...updatedFields }) : null);
   };
 
   const createComplaint = (newComplaintData) => {
@@ -215,7 +361,7 @@ export const StoreProvider = ({ children }) => {
             id: `t-${Date.now()}`,
             title: `Status Updated to ${newStatusLabel}`,
             timestamp: `${formattedDate} • ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
-            author: user.role === 'ADMIN' ? user.name : "Ombudsperson Office",
+            author: (user && user.role === 'ADMIN') ? user.name : "Ombudsperson Office",
             description: officerNote || `Case progress marked as ${newStatusLabel}.`,
             status: "COMPLETED"
           }
@@ -240,11 +386,11 @@ export const StoreProvider = ({ children }) => {
 
     const newMsg = {
       id: `comm-${Date.now()}`,
-      sender: user.name,
-      role: user.role === 'ADMIN' ? 'Investigating Officer' : 'Complainant',
+      sender: user ? user.name : "User",
+      role: (user && user.role === 'ADMIN') ? 'Investigating Officer' : 'Complainant',
       timestamp: `${formattedDate} • ${formattedTime}`,
       content: messageContent,
-      isOfficial: user.role === 'ADMIN'
+      isOfficial: user && user.role === 'ADMIN'
     };
 
     setComplaints(prev => prev.map(c => {
@@ -276,7 +422,6 @@ export const StoreProvider = ({ children }) => {
       login,
       signup,
       logout,
-      switchRole,
       updateProfile,
       createComplaint,
       updateComplaintStatus,

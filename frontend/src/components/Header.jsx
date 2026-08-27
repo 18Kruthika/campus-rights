@@ -3,12 +3,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useCampusStore } from '../services/store';
 
 export const Header = ({ onSearch }) => {
-  const { user, switchRole, isDarkMode, toggleTheme, notifications, markAllNotificationsRead, logout } = useCampusStore();
+  const { user, isDarkMode, toggleTheme, notifications, markAllNotificationsRead, logout } = useCampusStore();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const navigate = useNavigate();
 
+  if (!user) return null;
+
+  const isAdmin = user.role === 'ADMIN';
   const unreadCount = notifications.filter(n => !n.read).length;
 
   const handleSearchChange = (e) => {
@@ -24,15 +27,30 @@ export const Header = ({ onSearch }) => {
     }
   };
 
+  const handleSignOut = () => {
+    setShowUserMenu(false);
+    logout();
+    navigate('/login', { replace: true });
+  };
+
   return (
     <header className="fixed top-0 right-0 left-0 lg:left-64 z-30 h-16 bg-[#fcf9f6] dark:bg-[#131b2e] border-b border-[#c6c6cd] dark:border-[#45464d] flex justify-between items-center px-4 sm:px-6 md:px-8 transition-colors duration-200 shadow-2xs">
       {/* Title / Logo (Mobile + Desktop) */}
       <div className="flex items-center space-x-3 shrink-0">
-        <Link to="/dashboard" className="font-headline-lg text-lg sm:text-xl md:text-2xl font-bold text-[#0f172a] dark:text-[#dae2fd] hover:opacity-90 whitespace-nowrap">
+        <Link
+          to={isAdmin ? "/admin" : "/dashboard"}
+          className="font-headline-lg text-lg sm:text-xl md:text-2xl font-bold text-[#0f172a] dark:text-[#dae2fd] hover:opacity-90 whitespace-nowrap"
+        >
           Campus Rights
         </Link>
-        <span className="hidden sm:inline-block text-[11px] font-label-caps uppercase bg-[#f0edea] dark:bg-[#1e293b] text-[#45464d] dark:text-[#7c839b] px-2 py-0.5 rounded border border-[#c6c6cd]/50 whitespace-nowrap">
-          {user.role === 'ADMIN' ? 'Oversight Officer' : 'Scholar Portal'}
+        <span
+          className={`hidden sm:inline-block text-[11px] font-label-caps uppercase px-2.5 py-0.5 rounded border whitespace-nowrap ${
+            isAdmin
+              ? 'bg-[#fbe09b]/50 dark:bg-[#6f5c24]/40 text-[#6f5c24] dark:text-[#fbe09b] border-[#6f5c24]/40 font-bold'
+              : 'bg-[#f0edea] dark:bg-[#1e293b] text-[#45464d] dark:text-[#7c839b] border-[#c6c6cd]/50'
+          }`}
+        >
+          {isAdmin ? 'Institutional Oversight Officer' : 'Scholar Portal'}
         </span>
       </div>
 
@@ -45,25 +63,13 @@ export const Header = ({ onSearch }) => {
           type="text"
           value={searchQuery}
           onChange={handleSearchChange}
-          placeholder="Search records, cases, policies..."
+          placeholder={isAdmin ? "Search complaints, case IDs, parties..." : "Search records, policies, cases..."}
           className="w-full pl-10 pr-4 py-1.5 bg-[#f0edea] dark:bg-[#1e293b] border border-[#c6c6cd] dark:border-[#45464d] rounded text-sm font-body-md text-[#1c1c1a] dark:text-[#e2e2e5] placeholder:text-[#76777d] focus:outline-none focus:border-[#0f172a] dark:focus:border-[#bec6e0] transition-all"
         />
       </form>
 
       {/* Right Action Icons */}
       <div className="flex items-center space-x-1.5 sm:space-x-3 shrink-0">
-        {/* Role Toggle Button */}
-        <button
-          onClick={() => switchRole(user.role === 'ADMIN' ? 'STUDENT' : 'ADMIN')}
-          title={`Switch to ${user.role === 'ADMIN' ? 'Student View' : 'Admin Oversight View'}`}
-          className="hidden md:flex items-center space-x-1.5 px-2.5 py-1 text-xs font-label-caps uppercase rounded border border-[#c6c6cd] dark:border-[#45464d] bg-[#f0edea] dark:bg-[#1e293b] text-[#0f172a] dark:text-[#bec6e0] hover:bg-[#eae8e5] dark:hover:bg-[#292a2e] transition-colors whitespace-nowrap"
-        >
-          <span className="material-symbols-outlined text-[16px]">
-            {user.role === 'ADMIN' ? 'school' : 'shield'}
-          </span>
-          <span>{user.role === 'ADMIN' ? 'Student View' : 'Admin View'}</span>
-        </button>
-
         {/* Prominent Theme Toggle Button (Light ☀️ / Dark 🌙) */}
         <button
           onClick={toggleTheme}
@@ -169,42 +175,53 @@ export const Header = ({ onSearch }) => {
                 </p>
                 <p className="font-metadata text-xs text-[#76777d] truncate">{user.email}</p>
                 <span className="inline-block mt-1 text-[10px] font-label-caps uppercase bg-[#f0edea] dark:bg-[#292a2e] px-1.5 py-0.5 rounded text-[#45464d] dark:text-[#c6c6cd]">
-                  {user.usn}
+                  {isAdmin ? `OFFICER: ${user.usn}` : `USN: ${user.usn}`}
                 </span>
               </div>
               <div className="py-1">
-                <Link
-                  to="/profile"
-                  onClick={() => setShowUserMenu(false)}
-                  className="flex items-center space-x-2.5 px-4 py-2 text-xs font-body-md text-[#45464d] dark:text-[#e2e2e5] hover:bg-[#f6f3f0] dark:hover:bg-[#292a2e]"
-                >
-                  <span className="material-symbols-outlined text-[18px]">badge</span>
-                  <span>Academic Profile</span>
-                </Link>
-                <Link
-                  to="/history"
-                  onClick={() => setShowUserMenu(false)}
-                  className="flex items-center space-x-2.5 px-4 py-2 text-xs font-body-md text-[#45464d] dark:text-[#e2e2e5] hover:bg-[#f6f3f0] dark:hover:bg-[#292a2e]"
-                >
-                  <span className="material-symbols-outlined text-[18px]">history</span>
-                  <span>Case History & Audits</span>
-                </Link>
-                <Link
-                  to="/admin"
-                  onClick={() => setShowUserMenu(false)}
-                  className="flex items-center space-x-2.5 px-4 py-2 text-xs font-body-md text-[#45464d] dark:text-[#e2e2e5] hover:bg-[#f6f3f0] dark:hover:bg-[#292a2e]"
-                >
-                  <span className="material-symbols-outlined text-[18px]">admin_panel_settings</span>
-                  <span>Admin Triage View</span>
-                </Link>
+                {isAdmin ? (
+                  <>
+                    <Link
+                      to="/admin"
+                      onClick={() => setShowUserMenu(false)}
+                      className="flex items-center space-x-2.5 px-4 py-2 text-xs font-body-md text-[#45464d] dark:text-[#e2e2e5] hover:bg-[#f6f3f0] dark:hover:bg-[#292a2e]"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">admin_panel_settings</span>
+                      <span>Admin Triage View</span>
+                    </Link>
+                    <Link
+                      to="/history"
+                      onClick={() => setShowUserMenu(false)}
+                      className="flex items-center space-x-2.5 px-4 py-2 text-xs font-body-md text-[#45464d] dark:text-[#e2e2e5] hover:bg-[#f6f3f0] dark:hover:bg-[#292a2e]"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">gavel</span>
+                      <span>Case Registry & Audits</span>
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      to="/profile"
+                      onClick={() => setShowUserMenu(false)}
+                      className="flex items-center space-x-2.5 px-4 py-2 text-xs font-body-md text-[#45464d] dark:text-[#e2e2e5] hover:bg-[#f6f3f0] dark:hover:bg-[#292a2e]"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">badge</span>
+                      <span>Academic Profile</span>
+                    </Link>
+                    <Link
+                      to="/complaints"
+                      onClick={() => setShowUserMenu(false)}
+                      className="flex items-center space-x-2.5 px-4 py-2 text-xs font-body-md text-[#45464d] dark:text-[#e2e2e5] hover:bg-[#f6f3f0] dark:hover:bg-[#292a2e]"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">history</span>
+                      <span>My Grievance History</span>
+                    </Link>
+                  </>
+                )}
               </div>
               <div className="border-t border-[#c6c6cd]/40 dark:border-[#45464d]/40 pt-1">
                 <button
-                  onClick={() => {
-                    setShowUserMenu(false);
-                    logout();
-                    navigate('/login');
-                  }}
+                  onClick={handleSignOut}
                   className="w-full flex items-center space-x-2.5 px-4 py-2 text-xs font-body-md text-[#ba1a1a] hover:bg-[#ffdad6]/40 dark:hover:bg-[#ba1a1a]/20 text-left"
                 >
                   <span className="material-symbols-outlined text-[18px]">logout</span>

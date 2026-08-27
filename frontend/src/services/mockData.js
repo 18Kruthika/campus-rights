@@ -32,6 +32,81 @@ export const INITIAL_USER = {
   }
 };
 
+export const INITIAL_ADMIN_USER = {
+  id: "usr_admin_001",
+  name: "Eleanor Vance",
+  usn: "ADMIN-OMBUDS-01",
+  email: "ombuds.officer@campus.edu",
+  department: "Office of Academic Integrity & Institutional Ombudsperson",
+  school: "University Ombuds Directorate",
+  year: "Senior Officer",
+  advisor: "University Board of Regents",
+  phone: "+1 (555) 901-4412",
+  role: "ADMIN",
+  avatarUrl: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
+  verified: true,
+  enrollmentDate: "January 2019",
+  gpa: "N/A",
+  address: "Administration Building, Suite 300, Campus Center",
+  emergencyContact: {
+    name: "Campus Security Dispatch",
+    relationship: "Institutional Liaison",
+    phone: "+1 (555) 911-0000"
+  },
+  preferences: {
+    emailNotifications: true,
+    smsAlerts: true,
+    anonymousSubmissionsDefault: false,
+    darkMode: false,
+    twoFactorAuth: true,
+    ferpaDirectoryMasking: true,
+    auditTrailLogging: true,
+    redactSensitiveLedgerItems: false,
+    retentionPeriod: "PERMANENT"
+  }
+};
+
+export const REGISTERED_ACCOUNTS = [
+  {
+    identifiers: ["1AH25AI022", "kruthika.s@campus.edu", "student"],
+    password: "password123",
+    role: "STUDENT",
+    profile: INITIAL_USER
+  },
+  {
+    identifiers: ["1AH25AI099", "student@campus.edu"],
+    password: "password123",
+    role: "STUDENT",
+    profile: {
+      ...INITIAL_USER,
+      id: "usr_student_099",
+      name: "Marcus Aurelius Chen",
+      usn: "1AH25AI099",
+      email: "student@campus.edu",
+      department: "Department of Computer Science & Engineering"
+    }
+  },
+  {
+    identifiers: ["ADMIN-OMBUDS-01", "ombuds.officer@campus.edu", "admin@campus.edu", "admin"],
+    password: "adminpass",
+    role: "ADMIN",
+    profile: INITIAL_ADMIN_USER
+  },
+  {
+    identifiers: ["ADMIN-DEAN-02", "dean.academic@campus.edu"],
+    password: "adminpass",
+    role: "ADMIN",
+    profile: {
+      ...INITIAL_ADMIN_USER,
+      id: "usr_admin_002",
+      name: "Dr. Alistair Vance",
+      usn: "ADMIN-DEAN-02",
+      email: "dean.academic@campus.edu",
+      department: "Office of the Dean of Academic Affairs"
+    }
+  }
+];
+
 export const INITIAL_COMPLAINTS = [
   {
     id: "CR-2024-8921",
