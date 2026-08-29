@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCampusStore } from '../services/store';
+import { analyzeCampusDamage, DAMAGE_CONFIGS } from '../services/aiDamageDetector';
 
 export const ReportIncident = () => {
-  const { createComplaint, user, policies } = useCampusStore();
+  const { createComplaint, user } = useCampusStore();
   const navigate = useNavigate();
 
   const [currentStep, setCurrentStep] = useState(1);
@@ -12,29 +13,38 @@ export const ReportIncident = () => {
 
   // Form State
   const [formData, setFormData] = useState({
-    category: 'Financial / Billing Grievance',
+    studentName: user?.name || 'Enrolled Scholar',
+    studentEmail: user?.email || 'scholar@university.edu',
+    studentUsn: user?.usn || '1RV22CS104',
+    category: 'Campus Infrastructure',
     title: '',
-    dateOfIncident: new Date().toISOString().split('T')[0],
-    department: 'Student Financial Services & Registrar',
-    severity: 'Medium',
     description: '',
-    impactStatement: '',
-    respondentName: '',
-    respondentRole: 'Department Body / Administrative Office',
-    witnesses: '',
-    isConfidential: true,
-    isAnonymous: !!user?.preferences?.anonymousSubmissionsDefault,
-    policyCode: 'POL-14-B (Institutional Fee Transparency & Billing Notice)',
-    desiredResolution: '',
-    declaredTrue: false,
-    digitalSignature: user.name
+    location: '',
+    dateOfIncident: new Date().toISOString().split('T')[0],
+    priority: 'Medium',
+    status: 'Submitted',
+    isAnonymous: false,
+    declaredTrue: false
   });
 
-  const [uploadedFiles, setUploadedFiles] = useState([
-    { id: 'f1', name: 'Itemized_Billing_Notice_Statement.pdf', size: '1.2 MB' }
-  ]);
+  // AI Damage Scanner State
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
+  const [isAiScanning, setIsAiScanning] = useState(false);
+  const [aiDetection, setAiDetection] = useState(null);
   const [dragOver, setDragOver] = useState(false);
   const [formErrors, setFormErrors] = useState({});
+
+  const CATEGORIES = [
+    'Classroom',
+    'Hostel / Student Housing',
+    'Campus Infrastructure',
+    'Electricity',
+    'Water',
+    'Cleanliness',
+    'Parking',
+    'Other'
+  ];
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -42,694 +52,514 @@ export const ReportIncident = () => {
       ...prev,
       [name]: type === 'checkbox' ? checked : value
     }));
-    // Clear field error
     if (formErrors[name]) {
       setFormErrors(prev => ({ ...prev, [name]: '' }));
     }
   };
 
-  const handleFileUpload = (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length > 0) {
-      const newDocs = files.map(f => ({
-        id: `file-${Date.now()}-${Math.random()}`,
-        name: f.name,
-        size: `${(f.size / (1024 * 1024)).toFixed(2)} MB`
-      }));
-      setUploadedFiles(prev => [...prev, ...newDocs]);
+  const handleFileProcess = async (file) => {
+    if (!file) return;
+    setSelectedFile(file);
+    const objectUrl = URL.createObjectURL(file);
+    setImagePreview(objectUrl);
+
+    // Trigger AI Damage Vision Detection
+    setIsAiScanning(true);
+    try {
+      const result = await analyzeCampusDamage(file);
+      setAiDetection(result);
+    } catch (err) {
+      console.error("AI scanning error:", err);
+    } finally {
+      setIsAiScanning(false);
     }
   };
 
-  const removeFile = (id) => {
-    setUploadedFiles(prev => prev.filter(f => f.id !== id));
+  const handleFileDrop = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleFileProcess(file);
   };
 
-  const validateStep = (step) => {
+  const handleApplyAiSuggestions = () => {
+    if (!aiDetection) return;
+    setFormData(prev => ({
+      ...prev,
+      category: aiDetection.suggestedGrievanceCategory || prev.category,
+      priority: aiDetection.suggestedPriority || prev.priority
+    }));
+  };
+
+  const validateStep1 = () => {
     const errors = {};
-    if (step === 1) {
-      if (!formData.title.trim()) errors.title = "Incident title is required.";
-      if (!formData.description.trim() || formData.description.length < 20) {
-        errors.description = "Please provide a detailed narrative (minimum 20 characters).";
-      }
-    } else if (step === 2) {
-      if (!formData.respondentName.trim()) {
-        errors.respondentName = "Respondent name or department is required.";
-      }
-    } else if (step === 3) {
-      if (!formData.desiredResolution.trim()) {
-        errors.desiredResolution = "Please specify the desired institutional resolution.";
-      }
-      if (!formData.declaredTrue) {
-        errors.declaredTrue = "You must attest to the factual accuracy of this report.";
-      }
-    }
+    if (!formData.title.trim()) errors.title = 'Problem title is required';
+    if (!formData.description.trim()) errors.description = 'Detailed description is required';
+    if (!formData.location.trim()) errors.location = 'Campus location is required';
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
 
-  const nextStep = () => {
-    if (validateStep(currentStep)) {
-      setCurrentStep(prev => prev + 1);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+  const handleSubmitGrievance = async (e) => {
+    e.preventDefault();
+    if (!formData.declaredTrue) {
+      setFormErrors(prev => ({ ...prev, declaredTrue: 'Please acknowledge the accuracy of this report' }));
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const record = await createComplaint({
+        title: formData.title,
+        description: formData.description,
+        category: formData.category,
+        location: formData.location,
+        priority: formData.priority,
+        status: 'Submitted',
+        studentName: formData.studentName,
+        studentEmail: formData.studentEmail,
+        studentUsn: formData.studentUsn,
+        isAnonymous: formData.isAnonymous,
+        imageFile: selectedFile,
+        imageUrl: imagePreview,
+        aiPrediction: aiDetection
+      });
+
+      setSubmittedCase(record);
+      setCurrentStep(3); // Show Success State
+    } catch (err) {
+      console.error("Error creating grievance:", err);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const prevStep = () => {
-    setCurrentStep(prev => prev - 1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!validateStep(3)) return;
-
-    setIsSubmitting(true);
-    setTimeout(() => {
-      const newRecord = createComplaint({
-        title: formData.title,
-        category: formData.category,
-        severity: formData.severity,
-        department: formData.department,
-        policyCode: formData.policyCode,
-        description: formData.description,
-        impactStatement: formData.impactStatement || formData.desiredResolution,
-        isConfidential: formData.isConfidential,
-        isAnonymous: formData.isAnonymous,
-        involvedParties: [
-          { name: formData.respondentName, role: formData.respondentRole },
-          ...(formData.witnesses ? [{ name: formData.witnesses, role: 'Witness / Supporting Scholar' }] : [])
-        ],
-        documents: uploadedFiles.map(f => ({
-          id: f.id,
-          name: f.name,
-          size: f.size,
-          uploadedAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-          type: 'application/pdf'
-        }))
-      });
-
-      setIsSubmitting(false);
-      setSubmittedCase(newRecord);
-    }, 800);
-  };
-
   return (
-    <div className="py-6 space-y-8 w-full min-w-0 animate-in fade-in duration-300">
-      {/* Breadcrumb Navigation */}
-      <nav className="flex items-center gap-2 text-xs font-metadata text-[#45464d] dark:text-[#c6c6cd]">
-        <Link to="/dashboard" className="hover:text-[#0f172a] dark:hover:text-[#dae2fd] transition-colors">
-          Dashboard
-        </Link>
-        <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-        <Link to="/complaints" className="hover:text-[#0f172a] dark:hover:text-[#dae2fd] transition-colors">
-          Complaints Registry
-        </Link>
-        <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-        <span className="text-[#0f172a] dark:text-[#dae2fd] font-bold">New Grievance Report</span>
-      </nav>
+    <div className="py-6 space-y-8 max-w-4xl mx-auto w-full min-w-0">
+      {/* Header Banner */}
+      <div className="border-b border-[#c6c6cd]/50 dark:border-[#45464d]/50 pb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="font-label-caps text-xs uppercase tracking-widest text-[#6f5c24] dark:text-[#fbe09b]">
+            Campus Rights & Infrastructure Redressal
+          </span>
+          <h1 className="font-headline-xl text-2xl sm:text-3xl font-bold text-[#0f172a] dark:text-[#dae2fd] mt-1">
+            Submit Campus Grievance
+          </h1>
+        </div>
 
-      {/* Main Form Canvas Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 w-full min-w-0">
-        {/* Left Margin: Step Indicator (4 cols) */}
-        <aside className="lg:col-span-4 min-w-0">
-          <div className="sticky top-24 bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] rounded-md p-6 shadow-xs">
-            <h2 className="font-label-caps text-xs uppercase tracking-widest text-[#45464d] dark:text-[#7c839b] mb-6 pb-2 border-b border-[#c6c6cd]/50 dark:border-[#45464d]/50">
-              Submission Progress
+        {/* Multi-Step Indicators */}
+        <div className="flex items-center space-x-2">
+          <div className={`flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-label-caps uppercase ${
+            currentStep >= 1 ? 'bg-[#0f172a] text-white dark:bg-[#3b82f6]' : 'bg-[#f0edea] text-[#76777d]'
+          }`}>
+            <span>1. Details</span>
+          </div>
+          <span className="text-[#c6c6cd]">→</span>
+          <div className={`flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-label-caps uppercase ${
+            currentStep >= 2 ? 'bg-[#0f172a] text-white dark:bg-[#3b82f6]' : 'bg-[#f0edea] text-[#76777d] dark:bg-[#1e293b]'
+          }`}>
+            <span>2. AI & Verify</span>
+          </div>
+        </div>
+      </div>
+
+      {/* STEP 1: Grievance Details Form */}
+      {currentStep === 1 && (
+        <form onSubmit={(e) => { e.preventDefault(); if (validateStep1()) setCurrentStep(2); }} className="space-y-6">
+          <div className="bg-white dark:bg-[#131b2e] rounded-2xl border border-[#c6c6cd]/60 dark:border-[#45464d]/60 p-6 sm:p-8 space-y-6 shadow-sm">
+            <h2 className="font-headline-md text-lg font-bold text-[#0f172a] dark:text-[#dae2fd]">
+              Incident Information
             </h2>
 
-            <ul className="space-y-8 relative before:absolute before:inset-y-0 before:left-[15px] before:w-[1.5px] before:bg-[#c6c6cd]/60 dark:before:bg-[#45464d]/60">
-              {/* Step 1 */}
-              <li
-                onClick={() => currentStep > 1 && setCurrentStep(1)}
-                className={`relative pl-10 cursor-pointer group ${currentStep === 1 ? 'font-bold' : ''}`}
-              >
-                <span
-                  className={`absolute left-0 top-0.5 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                    currentStep === 1
-                      ? 'bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e]'
-                      : currentStep > 1
-                      ? 'bg-[#6f5c24] dark:bg-[#fbe09b] text-[#ffffff] dark:text-[#241a00]'
-                      : 'bg-[#f0edea] dark:bg-[#292a2e] text-[#76777d] border border-[#c6c6cd]'
-                  }`}
-                >
-                  {currentStep > 1 ? (
-                    <span className="material-symbols-outlined text-[16px]">check</span>
-                  ) : (
-                    '1'
-                  )}
-                </span>
-                <span className="block font-label-caps text-xs uppercase text-[#6f5c24] dark:text-[#fbe09b]">
-                  Phase 1
-                </span>
-                <span className="block font-headline-lg text-base text-[#0f172a] dark:text-[#dae2fd]">
-                  Incident Details
-                </span>
-                <span className="block font-metadata text-xs text-[#76777d]">
-                  Narrative, date & evidence files
-                </span>
-              </li>
-
-              {/* Step 2 */}
-              <li
-                onClick={() => currentStep > 2 && setCurrentStep(2)}
-                className={`relative pl-10 cursor-pointer group ${currentStep === 2 ? 'font-bold' : ''}`}
-              >
-                <span
-                  className={`absolute left-0 top-0.5 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                    currentStep === 2
-                      ? 'bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e]'
-                      : currentStep > 2
-                      ? 'bg-[#6f5c24] dark:bg-[#fbe09b] text-[#ffffff] dark:text-[#241a00]'
-                      : 'bg-[#f0edea] dark:bg-[#292a2e] text-[#76777d] border border-[#c6c6cd]'
-                  }`}
-                >
-                  {currentStep > 2 ? (
-                    <span className="material-symbols-outlined text-[16px]">check</span>
-                  ) : (
-                    '2'
-                  )}
-                </span>
-                <span className="block font-label-caps text-xs uppercase text-[#6f5c24] dark:text-[#fbe09b]">
-                  Phase 2
-                </span>
-                <span className="block font-headline-lg text-base text-[#0f172a] dark:text-[#dae2fd]">
-                  Involved Parties
-                </span>
-                <span className="block font-metadata text-xs text-[#76777d]">
-                  Respondents & confidentiality
-                </span>
-              </li>
-
-              {/* Step 3 */}
-              <li className={`relative pl-10 ${currentStep === 3 ? 'font-bold' : ''}`}>
-                <span
-                  className={`absolute left-0 top-0.5 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                    currentStep === 3
-                      ? 'bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e]'
-                      : 'bg-[#f0edea] dark:bg-[#292a2e] text-[#76777d] border border-[#c6c6cd]'
-                  }`}
-                >
-                  3
-                </span>
-                <span className="block font-label-caps text-xs uppercase text-[#6f5c24] dark:text-[#fbe09b]">
-                  Phase 3
-                </span>
-                <span className="block font-headline-lg text-base text-[#0f172a] dark:text-[#dae2fd]">
-                  Policy & Declaration
-                </span>
-                <span className="block font-metadata text-xs text-[#76777d]">
-                  Code mapping & signature
-                </span>
-              </li>
-            </ul>
-
-            <div className="mt-8 pt-4 border-t border-[#c6c6cd]/50 dark:border-[#45464d]/50">
-              <div className="flex items-center space-x-2 text-[#6f5c24] dark:text-[#fbe09b] text-xs font-metadata">
-                <span className="material-symbols-outlined text-[18px]">lock</span>
-                <span>Protected by FERPA Academic Privacy</span>
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        {/* Right Area: Form Wizard (8 cols) */}
-        <section className="lg:col-span-8 min-w-0 bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] rounded-md p-6 sm:p-8 md:p-10 shadow-xs">
-          {/* STEP 1: Incident Details */}
-          {currentStep === 1 && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="border-b border-[#c6c6cd]/50 dark:border-[#45464d]/50 pb-4">
-                <span className="font-label-caps text-xs uppercase tracking-widest text-[#6f5c24] dark:text-[#fbe09b]">
-                  Step 1 of 3
-                </span>
-                <h1 className="font-headline-xl text-2xl sm:text-3xl font-bold text-[#0f172a] dark:text-[#dae2fd] mt-1">
-                  Incident Information & Statement
-                </h1>
-                <p className="font-body-md text-xs sm:text-sm text-[#45464d] dark:text-[#c6c6cd] mt-1">
-                  Detail the nature of the violation, procedural irregularity, or unfair assessment.
-                </p>
-              </div>
-
-              {/* Category & Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                    Grievance Classification
-                  </label>
-                  <select
-                    name="category"
-                    value={formData.category}
-                    onChange={handleInputChange}
-                    className="w-full px-3 py-2.5 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] dark:border-[#45464d] rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5]"
-                  >
-                    <option>Financial / Billing Grievance</option>
-                    <option>Academic Evaluation & Grading</option>
-                    <option>Faculty Conduct & Ethics</option>
-                    <option>Accessibility & Accommodation</option>
-                    <option>Student Housing & Residential</option>
-                    <option>Discrimination & Equal Access</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                    Date of Incident
-                  </label>
-                  <input
-                    type="date"
-                    name="dateOfIncident"
-                    value={formData.dateOfIncident}
-                    onChange={handleInputChange}
-                    className="w-full px-3 py-2.5 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] dark:border-[#45464d] rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5]"
-                  />
-                </div>
-              </div>
-
-              {/* Title Input */}
+            {/* Reporter Meta */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-[#f6f3f0] dark:bg-[#0f172a]/60 border border-[#c6c6cd]/30 dark:border-[#45464d]/30">
               <div>
-                <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                  Incident Title / Headline *
-                </label>
+                <label className="block text-xs font-label-caps uppercase text-[#76777d]">Student Name</label>
                 <input
                   type="text"
-                  name="title"
-                  value={formData.title}
+                  name="studentName"
+                  value={formData.studentName}
                   onChange={handleInputChange}
-                  placeholder="e.g., Unauthorized Laboratory Surcharge on Fall Tuition Ledger"
-                  className={`w-full px-3 py-2.5 bg-[#f0edea] dark:bg-[#131b2e] border rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5] ${
-                    formErrors.title ? 'border-[#ba1a1a]' : 'border-[#c6c6cd] dark:border-[#45464d]'
-                  }`}
+                  className="w-full bg-transparent border-0 border-b border-[#c6c6cd] dark:border-[#45464d] text-sm py-1 font-semibold text-[#0f172a] dark:text-[#dae2fd] focus:ring-0"
                 />
-                {formErrors.title && (
-                  <p className="text-xs text-[#ba1a1a] mt-1">{formErrors.title}</p>
-                )}
               </div>
-
-              {/* Narrative Statement */}
               <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd]">
-                    Factual Narrative & Sequence of Events *
-                  </label>
-                  <span className="font-metadata text-[11px] text-[#76777d]">
-                    {formData.description.length} characters
-                  </span>
-                </div>
-                <textarea
-                  rows="6"
-                  name="description"
-                  value={formData.description}
-                  onChange={handleInputChange}
-                  placeholder="Clearly describe what occurred, dates, interactions with university personnel, and how policy requirements were violated..."
-                  className={`w-full px-3 py-2.5 bg-[#f0edea] dark:bg-[#131b2e] border rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5] ${
-                    formErrors.description ? 'border-[#ba1a1a]' : 'border-[#c6c6cd] dark:border-[#45464d]'
-                  }`}
-                ></textarea>
-                {formErrors.description && (
-                  <p className="text-xs text-[#ba1a1a] mt-1">{formErrors.description}</p>
-                )}
-              </div>
-
-              {/* Evidence Drag and Drop */}
-              <div>
-                <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                  Evidence & Supporting Documentation (PDF, Images, Emails)
-                </label>
-                <div
-                  onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-                  onDragLeave={() => setDragOver(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragOver(false);
-                    handleFileUpload({ target: { files: e.dataTransfer.files } });
-                  }}
-                  className={`border-2 border-dashed rounded-md p-6 text-center transition-colors ${
-                    dragOver
-                      ? 'border-[#0f172a] bg-[#f0edea] dark:bg-[#292a2e]'
-                      : 'border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#131b2e]'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-[36px] text-[#76777d] mb-2">
-                    cloud_upload
-                  </span>
-                  <p className="font-body-md text-sm text-[#0f172a] dark:text-[#dae2fd] font-semibold">
-                    Drag and drop evidence files here, or browse
-                  </p>
-                  <p className="font-metadata text-xs text-[#76777d] mt-1">
-                    Supports PDF, PNG, JPEG, DOCX up to 25MB per file
-                  </p>
-                  <label className="inline-block mt-3 px-4 py-1.5 bg-[#f0edea] dark:bg-[#292a2e] text-xs font-label-caps uppercase tracking-wider rounded border border-[#c6c6cd] cursor-pointer hover:bg-[#eae8e5]">
-                    Browse Device Files
-                    <input
-                      type="file"
-                      multiple
-                      onChange={handleFileUpload}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                {/* Uploaded Files List */}
-                {uploadedFiles.length > 0 && (
-                  <div className="mt-3 space-y-2">
-                    {uploadedFiles.map((file) => (
-                      <div
-                        key={file.id}
-                        className="flex items-center justify-between p-2.5 bg-[#f6f3f0] dark:bg-[#292a2e] border border-[#c6c6cd]/50 rounded text-xs"
-                      >
-                        <div className="flex items-center space-x-2 truncate">
-                          <span className="material-symbols-outlined text-[18px] text-[#6f5c24]">
-                            description
-                          </span>
-                          <span className="font-body-md font-medium text-[#0f172a] dark:text-[#dae2fd] truncate">
-                            {file.name}
-                          </span>
-                          <span className="text-[#76777d] font-metadata shrink-0">({file.size})</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeFile(file.id)}
-                          className="text-[#ba1a1a] hover:opacity-80 p-1 shrink-0"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">close</span>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Action Buttons */}
-              <div className="pt-4 flex justify-end">
-                <button
-                  type="button"
-                  onClick={nextStep}
-                  className="px-6 py-2.5 bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e] font-label-caps text-xs uppercase tracking-wider rounded hover:opacity-90 flex items-center gap-2"
-                >
-                  <span>Proceed to Involved Parties</span>
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 2: Involved Parties & Confidentiality */}
-          {currentStep === 2 && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="border-b border-[#c6c6cd]/50 dark:border-[#45464d]/50 pb-4">
-                <span className="font-label-caps text-xs uppercase tracking-widest text-[#6f5c24] dark:text-[#fbe09b]">
-                  Step 2 of 3
-                </span>
-                <h1 className="font-headline-xl text-2xl sm:text-3xl font-bold text-[#0f172a] dark:text-[#dae2fd] mt-1">
-                  Involved Parties & Privacy Level
-                </h1>
-                <p className="font-body-md text-xs sm:text-sm text-[#45464d] dark:text-[#c6c6cd] mt-1">
-                  Specify the responding entities and set your confidentiality protections.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                    Primary Respondent / Unit *
-                  </label>
-                  <input
-                    type="text"
-                    name="respondentName"
-                    value={formData.respondentName}
-                    onChange={handleInputChange}
-                    placeholder="e.g. Bursar's Office Billing Desk or Prof. Name"
-                    className={`w-full px-3 py-2.5 bg-[#f0edea] dark:bg-[#131b2e] border rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5] ${
-                      formErrors.respondentName ? 'border-[#ba1a1a]' : 'border-[#c6c6cd] dark:border-[#45464d]'
-                    }`}
-                  />
-                  {formErrors.respondentName && (
-                    <p className="text-xs text-[#ba1a1a] mt-1">{formErrors.respondentName}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                    Respondent Entity Role
-                  </label>
-                  <select
-                    name="respondentRole"
-                    value={formData.respondentRole}
-                    onChange={handleInputChange}
-                    className="w-full px-3 py-2.5 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] dark:border-[#45464d] rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5]"
-                  >
-                    <option>Department Body / Administrative Office</option>
-                    <option>Course Instructor / Faculty Member</option>
-                    <option>Hostel Warden / Residential Staff</option>
-                    <option>Teaching Assistant / Lab Evaluator</option>
-                    <option>Student Organization / Peer Body</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                  Witnesses / Supporting Persons (Optional)
-                </label>
+                <label className="block text-xs font-label-caps uppercase text-[#76777d]">Student Email</label>
                 <input
-                  type="text"
-                  name="witnesses"
-                  value={formData.witnesses}
+                  type="email"
+                  name="studentEmail"
+                  value={formData.studentEmail}
                   onChange={handleInputChange}
-                  placeholder="Names of peer scholars, faculty advisors, or staff who witnessed the occurrence..."
-                  className="w-full px-3 py-2.5 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] dark:border-[#45464d] rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5]"
+                  className="w-full bg-transparent border-0 border-b border-[#c6c6cd] dark:border-[#45464d] text-sm py-1 font-semibold text-[#0f172a] dark:text-[#dae2fd] focus:ring-0"
                 />
               </div>
-
-              {/* Confidentiality Toggle Box */}
-              <div className="p-5 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] dark:border-[#45464d] rounded-md space-y-4">
-                <h3 className="font-headline-lg text-base font-bold text-[#0f172a] dark:text-[#dae2fd]">
-                  Confidentiality Protections
-                </h3>
-
-                <label className="flex items-start space-x-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    name="isConfidential"
-                    checked={formData.isConfidential}
-                    onChange={handleInputChange}
-                    className="mt-0.5 rounded border-[#c6c6cd] text-[#0f172a] focus:ring-[#0f172a]"
-                  />
-                  <div>
-                    <span className="font-body-md text-xs font-semibold text-[#0f172a] dark:text-[#dae2fd] block">
-                      Restricted Ombudsperson Confidentiality (Recommended)
-                    </span>
-                    <span className="font-metadata text-xs text-[#45464d] dark:text-[#c6c6cd]">
-                      Your identity is only revealed to the investigating officer and hearing tribunal chair.
-                    </span>
-                  </div>
-                </label>
-
-                <label className="flex items-start space-x-3 cursor-pointer pt-2 border-t border-[#c6c6cd]/40">
-                  <input
-                    type="checkbox"
-                    name="isAnonymous"
-                    checked={formData.isAnonymous}
-                    onChange={handleInputChange}
-                    className="mt-0.5 rounded border-[#c6c6cd] text-[#0f172a] focus:ring-[#0f172a]"
-                  />
-                  <div>
-                    <span className="font-body-md text-xs font-semibold text-[#0f172a] dark:text-[#dae2fd] block">
-                      Complete Anonymous Whistleblower Filing
-                    </span>
-                    <span className="font-metadata text-xs text-[#45464d] dark:text-[#c6c6cd]">
-                      Name redacted from all reports. Note that certain personal grade corrections may require partial identity verification.
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              {/* Navigation Buttons */}
-              <div className="pt-4 flex justify-between">
-                <button
-                  type="button"
-                  onClick={prevStep}
-                  className="px-5 py-2.5 text-xs font-label-caps uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] hover:underline flex items-center gap-1"
-                >
-                  <span className="material-symbols-outlined text-[16px]">arrow_back</span>
-                  <span>Previous</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={nextStep}
-                  className="px-6 py-2.5 bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e] font-label-caps text-xs uppercase tracking-wider rounded hover:opacity-90 flex items-center gap-2"
-                >
-                  <span>Proceed to Policy & Signature</span>
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                </button>
-              </div>
             </div>
-          )}
 
-          {/* STEP 3: Policy Selection & Digital Signature */}
-          {currentStep === 3 && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="border-b border-[#c6c6cd]/50 dark:border-[#45464d]/50 pb-4">
-                <span className="font-label-caps text-xs uppercase tracking-widest text-[#6f5c24] dark:text-[#fbe09b]">
-                  Step 3 of 3
-                </span>
-                <h1 className="font-headline-xl text-2xl sm:text-3xl font-bold text-[#0f172a] dark:text-[#dae2fd] mt-1">
-                  Policy Code & Formal Attestation
-                </h1>
-                <p className="font-body-md text-xs sm:text-sm text-[#45464d] dark:text-[#c6c6cd] mt-1">
-                  Select the applicable institutional policy clause and digitally sign your filing.
-                </p>
-              </div>
+            {/* Problem Title */}
+            <div>
+              <label className="block text-xs font-label-caps uppercase tracking-wider text-[#45464d] dark:text-[#bec6e0] mb-1">
+                Problem Title *
+              </label>
+              <input
+                type="text"
+                name="title"
+                value={formData.title}
+                onChange={handleInputChange}
+                placeholder="e.g., Deep Pothole on North Campus Road / Major Water Leakage in Block B Restroom"
+                className={`w-full rounded-lg border ${
+                  formErrors.title ? 'border-red-500' : 'border-[#c6c6cd] dark:border-[#45464d]'
+                } bg-[#fcf9f6] dark:bg-[#1a233a] px-4 py-2.5 text-sm text-[#0f172a] dark:text-[#dae2fd] focus:ring-2 focus:ring-[#0f172a] dark:focus:ring-[#3b82f6]`}
+              />
+              {formErrors.title && <p className="text-xs text-red-500 mt-1">{formErrors.title}</p>}
+            </div>
 
-              {/* Policy Code Select */}
+            {/* Category & Location */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                  Applicable Campus Policy / Code Clause
+                <label className="block text-xs font-label-caps uppercase tracking-wider text-[#45464d] dark:text-[#bec6e0] mb-1">
+                  Category *
                 </label>
                 <select
-                  name="policyCode"
-                  value={formData.policyCode}
+                  name="category"
+                  value={formData.category}
                   onChange={handleInputChange}
-                  className="w-full px-3 py-2.5 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] dark:border-[#45464d] rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5]"
+                  className="w-full rounded-lg border border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#1a233a] px-4 py-2.5 text-sm text-[#0f172a] dark:text-[#dae2fd]"
                 >
-                  {policies.map(p => (
-                    <option key={p.code} value={`${p.code} (${p.title})`}>
-                      {p.code} — {p.title}
-                    </option>
-                  ))}
-                  <option>Other / General Institutional Standard of Fair Treatment</option>
+                  {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
 
-              {/* Desired Resolution Input */}
               <div>
-                <label className="block font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                  Requested Remedy / Desired Resolution *
+                <label className="block text-xs font-label-caps uppercase tracking-wider text-[#45464d] dark:text-[#bec6e0] mb-1">
+                  Specific Location *
                 </label>
-                <textarea
-                  rows="3"
-                  name="desiredResolution"
-                  value={formData.desiredResolution}
+                <input
+                  type="text"
+                  name="location"
+                  value={formData.location}
                   onChange={handleInputChange}
-                  placeholder="e.g. Complete waiver and reversal of the $480 fee, alongside lifting of the registration hold..."
-                  className={`w-full px-3 py-2.5 bg-[#f0edea] dark:bg-[#131b2e] border rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5] ${
-                    formErrors.desiredResolution ? 'border-[#ba1a1a]' : 'border-[#c6c6cd] dark:border-[#45464d]'
-                  }`}
-                ></textarea>
-                {formErrors.desiredResolution && (
-                  <p className="text-xs text-[#ba1a1a] mt-1">{formErrors.desiredResolution}</p>
-                )}
+                  placeholder="e.g. Block C - Room 304, Central Library 2nd Floor"
+                  className={`w-full rounded-lg border ${
+                    formErrors.location ? 'border-red-500' : 'border-[#c6c6cd] dark:border-[#45464d]'
+                  } bg-[#fcf9f6] dark:bg-[#1a233a] px-4 py-2.5 text-sm text-[#0f172a] dark:text-[#dae2fd]`}
+                />
+                {formErrors.location && <p className="text-xs text-red-500 mt-1">{formErrors.location}</p>}
               </div>
+            </div>
 
-              {/* Digital Attestation */}
-              <div className="p-5 bg-[#f6f3f0] dark:bg-[#1a233a] border border-[#c6c6cd] dark:border-[#45464d] rounded-md space-y-3">
-                <h4 className="font-label-caps text-xs uppercase tracking-wider text-[#0f172a] dark:text-[#dae2fd]">
-                  Formal Scholar Declaration
-                </h4>
-                <p className="font-body-md text-xs text-[#45464d] dark:text-[#c6c6cd] leading-relaxed">
-                  I hereby declare under the University Academic Honor Code that the information supplied in this grievance is accurate to the best of my knowledge. I understand that submitting knowingly false statements is subject to student disciplinary review.
-                </p>
-
-                <label className="flex items-start space-x-2.5 pt-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    name="declaredTrue"
-                    checked={formData.declaredTrue}
-                    onChange={handleInputChange}
-                    className="mt-0.5 rounded border-[#c6c6cd] text-[#0f172a] focus:ring-[#0f172a]"
-                  />
-                  <span className="font-metadata text-xs text-[#0f172a] dark:text-[#dae2fd] font-semibold">
-                    I solemnly attest to the truthfulness of this submission.
-                  </span>
+            {/* Priority & Date */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-label-caps uppercase tracking-wider text-[#45464d] dark:text-[#bec6e0] mb-1">
+                  Priority Level
                 </label>
-                {formErrors.declaredTrue && (
-                  <p className="text-xs text-[#ba1a1a]">{formErrors.declaredTrue}</p>
-                )}
-
-                <div className="pt-2">
-                  <label className="block font-label-caps text-[10px] uppercase text-[#76777d] mb-1">
-                    Digital Signature
-                  </label>
-                  <input
-                    type="text"
-                    disabled
-                    value={formData.isAnonymous ? "ANONYMOUS SCHOLAR (VERIFIED TOKEN)" : formData.digitalSignature}
-                    className="w-full px-3 py-1.5 bg-[#eae8e5] dark:bg-[#131b2e] border border-[#c6c6cd] rounded text-xs font-serif text-[#0f172a] dark:text-[#dae2fd]"
-                  />
-                </div>
+                <select
+                  name="priority"
+                  value={formData.priority}
+                  onChange={handleInputChange}
+                  className="w-full rounded-lg border border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#1a233a] px-4 py-2.5 text-sm text-[#0f172a] dark:text-[#dae2fd]"
+                >
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                  <option value="Urgent">Urgent (Safety/Hazard)</option>
+                </select>
               </div>
 
-              {/* Navigation & Submit Buttons */}
-              <div className="pt-4 flex justify-between items-center">
-                <button
-                  type="button"
-                  onClick={prevStep}
-                  className="px-5 py-2.5 text-xs font-label-caps uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] hover:underline flex items-center gap-1"
+              <div>
+                <label className="block text-xs font-label-caps uppercase tracking-wider text-[#45464d] dark:text-[#bec6e0] mb-1">
+                  Date of Incident
+                </label>
+                <input
+                  type="date"
+                  name="dateOfIncident"
+                  value={formData.dateOfIncident}
+                  onChange={handleInputChange}
+                  className="w-full rounded-lg border border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#1a233a] px-4 py-2.5 text-sm text-[#0f172a] dark:text-[#dae2fd]"
                 >
-                  <span className="material-symbols-outlined text-[16px]">arrow_back</span>
-                  <span>Previous</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={isSubmitting}
-                  className="px-8 py-3 bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e] font-label-caps text-xs uppercase tracking-widest rounded hover:opacity-90 flex items-center gap-2 shadow-sm disabled:opacity-50"
-                >
-                  {isSubmitting ? (
-                    <span className="inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></span>
-                  ) : (
-                    <>
-                      <span>SUBMIT FORMAL GRIEVANCE</span>
-                      <span className="material-symbols-outlined text-[16px]">gavel</span>
-                    </>
-                  )}
-                </button>
+                </input>
               </div>
             </div>
-          )}
-        </section>
-      </div>
 
-      {/* Submission Success Modal */}
-      {submittedCase && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in zoom-in-95 duration-200">
-          <div className="w-full max-w-lg bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] rounded-md shadow-2xl p-8 text-center space-y-5">
-            <div className="w-16 h-16 mx-auto rounded-full bg-[#f8dd98] text-[#746128] flex items-center justify-center">
-              <span className="material-symbols-outlined text-[36px]">verified</span>
-            </div>
-
+            {/* Detailed Description */}
             <div>
-              <span className="font-label-caps text-xs uppercase tracking-widest text-[#6f5c24] dark:text-[#fbe09b]">
-                Filing Logged in Academic Ledger
-              </span>
-              <h3 className="font-headline-lg text-2xl font-bold text-[#0f172a] dark:text-[#dae2fd] mt-1">
-                Grievance #{submittedCase.id} Created
-              </h3>
-              <p className="font-body-md text-xs sm:text-sm text-[#45464d] dark:text-[#c6c6cd] mt-2 leading-relaxed">
-                Your report <strong>"{submittedCase.title}"</strong> has been formally registered with the Ombudsperson Office under {submittedCase.policyCode}.
-              </p>
+              <label className="block text-xs font-label-caps uppercase tracking-wider text-[#45464d] dark:text-[#bec6e0] mb-1">
+                Detailed Description *
+              </label>
+              <textarea
+                name="description"
+                rows={4}
+                value={formData.description}
+                onChange={handleInputChange}
+                placeholder="Provide comprehensive details regarding the condition, hazard level, and exact surroundings..."
+                className={`w-full rounded-lg border ${
+                  formErrors.description ? 'border-red-500' : 'border-[#c6c6cd] dark:border-[#45464d]'
+                } bg-[#fcf9f6] dark:bg-[#1a233a] px-4 py-2.5 text-sm text-[#0f172a] dark:text-[#dae2fd]`}
+              />
+              {formErrors.description && <p className="text-xs text-red-500 mt-1">{formErrors.description}</p>}
             </div>
 
-            <div className="p-4 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] dark:border-[#45464d] rounded text-left text-xs font-metadata space-y-1">
-              <p><strong>Tracking Ref:</strong> #{submittedCase.id}</p>
-              <p><strong>Assigned To:</strong> {submittedCase.assignedOfficer}</p>
-              <p><strong>Status:</strong> Under Preliminary Review</p>
+            {/* Anonymous Toggle */}
+            <div className="flex items-center space-x-2">
+              <input
+                type="checkbox"
+                id="isAnonymous"
+                name="isAnonymous"
+                checked={formData.isAnonymous}
+                onChange={handleInputChange}
+                className="rounded border-[#c6c6cd] text-[#0f172a] focus:ring-[#0f172a]"
+              />
+              <label htmlFor="isAnonymous" className="text-xs text-[#45464d] dark:text-[#c6c6cd] cursor-pointer">
+                Submit under confidential anonymous seal (Redacts personal identity from initial public notice)
+              </label>
+            </div>
+          </div>
+
+          <div className="flex justify-end space-x-4">
+            <Link
+              to="/dashboard"
+              className="px-6 py-3 border border-[#c6c6cd] dark:border-[#45464d] text-xs font-label-caps uppercase tracking-wider rounded-xl hover:bg-[#f0edea] dark:hover:bg-[#1e293b]"
+            >
+              Cancel
+            </Link>
+            <button
+              type="submit"
+              className="bg-[#0f172a] dark:bg-[#3b82f6] text-white px-8 py-3 rounded-xl text-xs font-label-caps uppercase tracking-widest hover:opacity-90 flex items-center space-x-2 shadow-sm"
+            >
+              <span>Next: Upload Photo & AI Scan</span>
+              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* STEP 2: Photo Upload & AI Damage Detection */}
+      {currentStep === 2 && (
+        <div className="space-y-6">
+          <div className="bg-white dark:bg-[#131b2e] rounded-2xl border border-[#c6c6cd]/60 dark:border-[#45464d]/60 p-6 sm:p-8 space-y-6 shadow-sm">
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="font-headline-md text-lg font-bold text-[#0f172a] dark:text-[#dae2fd]">
+                  AI Damage Vision Inspection
+                </h2>
+                <p className="text-xs text-[#76777d]">
+                  Upload an image of the campus damage for automated classification and confidence estimation.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentStep(1)}
+                className="text-xs font-label-caps uppercase text-[#3b82f6] hover:underline"
+              >
+                ← Edit Details
+              </button>
             </div>
 
-            <div className="pt-2 flex justify-center gap-3">
-              <button
-                onClick={() => navigate(`/complaints/${submittedCase.id}`)}
-                className="px-6 py-2.5 bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e] font-label-caps text-xs uppercase tracking-wider rounded hover:opacity-90"
-              >
-                View Case Progress
-              </button>
-              <button
-                onClick={() => navigate('/dashboard')}
-                className="px-4 py-2.5 border border-[#c6c6cd] text-xs font-label-caps uppercase tracking-wider text-[#45464d] dark:text-[#c6c6cd] rounded hover:bg-[#f0edea]"
-              >
-                Return to Dashboard
-              </button>
+            {/* Drag and Drop Zone */}
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={handleFileDrop}
+              className={`border-2 border-dashed rounded-2xl p-8 text-center transition-all ${
+                dragOver
+                  ? 'border-[#3b82f6] bg-blue-50/50 dark:bg-blue-950/20'
+                  : 'border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#162035]'
+              }`}
+            >
+              <input
+                type="file"
+                id="damagePhoto"
+                accept="image/*"
+                onChange={(e) => handleFileProcess(e.target.files?.[0])}
+                className="hidden"
+              />
+
+              {imagePreview ? (
+                <div className="space-y-4">
+                  <div className="relative max-w-md mx-auto rounded-xl overflow-hidden shadow-md border border-[#c6c6cd]/50">
+                    <img src={imagePreview} alt="Damage Preview" className="w-full h-64 object-cover" />
+                    {isAiScanning && (
+                      <div className="absolute inset-0 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center space-y-2 text-white">
+                        <div className="w-10 h-10 border-3 border-blue-400 border-t-transparent rounded-full animate-spin"></div>
+                        <span className="text-xs font-label-caps uppercase tracking-widest text-blue-300">
+                          Neural Damage Classification in Progress...
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <label
+                    htmlFor="damagePhoto"
+                    className="inline-block cursor-pointer text-xs font-label-caps uppercase text-[#3b82f6] hover:underline"
+                  >
+                    Change / Re-upload Image
+                  </label>
+                </div>
+              ) : (
+                <label htmlFor="damagePhoto" className="cursor-pointer space-y-3 block">
+                  <div className="w-14 h-14 mx-auto rounded-full bg-[#f0edea] dark:bg-[#1e293b] flex items-center justify-center text-[#76777d]">
+                    <span className="material-symbols-outlined text-[32px]">add_a_photo</span>
+                  </div>
+                  <div>
+                    <span className="text-sm font-semibold text-[#0f172a] dark:text-[#dae2fd]">
+                      Click to upload photo
+                    </span>
+                    <span className="text-xs text-[#76777d]"> or drag and drop here</span>
+                  </div>
+                  <p className="text-[11px] text-[#76777d]">Supports JPG, PNG, WEBP up to 10MB</p>
+                </label>
+              )}
             </div>
+
+            {/* AI Results Box */}
+            {aiDetection && !isAiScanning && (
+              <div className="p-5 rounded-xl bg-gradient-to-tr from-[#f8fafc] to-[#f1f5f9] dark:from-[#0f172a] dark:to-[#1e293b] border border-blue-200 dark:border-blue-900/50 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#c6c6cd]/30 pb-3">
+                  <div className="flex items-center space-x-3">
+                    <span className="material-symbols-outlined text-[28px]" style={{ color: aiDetection.color }}>
+                      {aiDetection.icon}
+                    </span>
+                    <div>
+                      <div className="text-sm font-bold text-[#0f172a] dark:text-white">
+                        {aiDetection.categoryLabel}
+                      </div>
+                      <div className="text-[11px] text-[#64748b]">
+                        Damage Model: {aiDetection.modelVersion}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                      {aiDetection.confidencePercent} Confidence
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-[#64748b] block">Suggested Grievance Category:</span>
+                    <span className="font-semibold text-[#0f172a] dark:text-[#dae2fd]">
+                      {aiDetection.suggestedGrievanceCategory}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#64748b] block">Suggested Priority:</span>
+                    <span className="font-semibold text-amber-600 dark:text-amber-400">
+                      {aiDetection.suggestedPriority}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleApplyAiSuggestions}
+                  className="w-full bg-[#3b82f6] text-white py-2 px-4 rounded-lg text-xs font-label-caps uppercase tracking-wider hover:bg-blue-600 transition-colors flex items-center justify-center space-x-2"
+                >
+                  <span className="material-symbols-outlined text-[16px]">auto_fix_high</span>
+                  <span>Auto-Apply AI Suggested Category & Priority</span>
+                </button>
+              </div>
+            )}
+
+            {/* Declaration & Submission */}
+            <div className="pt-4 border-t border-[#c6c6cd]/40 dark:border-[#45464d]/40 space-y-3">
+              <label className="flex items-start space-x-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="declaredTrue"
+                  checked={formData.declaredTrue}
+                  onChange={handleInputChange}
+                  className="mt-0.5 rounded border-[#c6c6cd] text-[#0f172a] focus:ring-[#0f172a]"
+                />
+                <span className="text-xs text-[#45464d] dark:text-[#c6c6cd]">
+                  I declare under the Academic Honor Code that the information and photo provided in this report are accurate and represent an authentic campus issue.
+                </span>
+              </label>
+              {formErrors.declaredTrue && (
+                <p className="text-xs text-red-500">{formErrors.declaredTrue}</p>
+              )}
+            </div>
+          </div>
+
+          {/* Submission Controls */}
+          <div className="flex justify-between items-center">
+            <button
+              type="button"
+              onClick={() => setCurrentStep(1)}
+              className="px-6 py-3 border border-[#c6c6cd] dark:border-[#45464d] text-xs font-label-caps uppercase tracking-wider rounded-xl hover:bg-[#f0edea] dark:hover:bg-[#1e293b]"
+            >
+              Back to Details
+            </button>
+
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleSubmitGrievance}
+              className="bg-[#0f172a] dark:bg-[#3b82f6] text-white px-8 py-3.5 rounded-xl text-xs font-label-caps uppercase tracking-widest hover:opacity-90 transition-all flex items-center space-x-2 shadow-md disabled:opacity-50"
+            >
+              {isSubmitting ? (
+                <div className="flex items-center space-x-2">
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  <span>Syncing with Supabase...</span>
+                </div>
+              ) : (
+                <>
+                  <span>CONFIRM & SUBMIT GRIEVANCE</span>
+                  <span className="material-symbols-outlined text-[18px]">send</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 3: Success Confirmation State */}
+      {currentStep === 3 && submittedCase && (
+        <div className="bg-white dark:bg-[#131b2e] rounded-2xl border border-emerald-200 dark:border-emerald-900 p-8 text-center space-y-6 shadow-lg">
+          <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-300 mx-auto flex items-center justify-center">
+            <span className="material-symbols-outlined text-[36px]">check_circle</span>
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="font-headline-lg text-2xl font-bold text-[#0f172a] dark:text-white">
+              Grievance Registered Successfully
+            </h2>
+            <p className="text-xs text-[#76777d] max-w-md mx-auto">
+              Your report has been entered into the Smart Campus institutional ledger with ID <strong className="text-[#0f172a] dark:text-white">{submittedCase.id}</strong>.
+            </p>
+          </div>
+
+          <div className="max-w-md mx-auto bg-[#f6f3f0] dark:bg-[#0f172a]/60 rounded-xl p-4 text-left text-xs space-y-2 border border-[#c6c6cd]/40">
+            <div className="flex justify-between">
+              <span className="text-[#76777d]">Case Reference:</span>
+              <span className="font-bold text-[#0f172a] dark:text-white">{submittedCase.id}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#76777d]">Assigned Category:</span>
+              <span className="font-semibold text-blue-600 dark:text-blue-400">{submittedCase.category}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#76777d]">Initial Status:</span>
+              <span className="font-semibold text-amber-600 dark:text-amber-400">Submitted (Under Triage)</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#76777d]">Location:</span>
+              <span className="text-[#0f172a] dark:text-white">{submittedCase.location}</span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-4 pt-4">
+            <Link
+              to={`/complaints/${submittedCase.id}`}
+              className="bg-[#0f172a] dark:bg-[#3b82f6] text-white px-6 py-3 rounded-xl text-xs font-label-caps uppercase tracking-wider hover:opacity-90"
+            >
+              Track Case Live
+            </Link>
+            <Link
+              to="/dashboard"
+              className="border border-[#c6c6cd] dark:border-[#45464d] px-6 py-3 rounded-xl text-xs font-label-caps uppercase tracking-wider hover:bg-[#f0edea] dark:hover:bg-[#1e293b]"
+            >
+              Return to Dashboard
+            </Link>
           </div>
         </div>
       )}

@@ -7,32 +7,89 @@ export const AdminDashboard = () => {
   const navigate = useNavigate();
 
   const [triageFilter, setTriageFilter] = useState('ALL');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Triage Action Modal State
   const [selectedCaseForAction, setSelectedCaseForAction] = useState(null);
   const [officerNote, setOfficerNote] = useState('');
-  const [actionStatus, setActionStatus] = useState('COMMITTEE_REVIEW');
+  const [actionStatus, setActionStatus] = useState('In Progress');
   const [downloadSuccess, setDownloadSuccess] = useState(false);
 
+  const CATEGORIES = [
+    'ALL',
+    'Classroom',
+    'Hostel / Student Housing',
+    'Campus Infrastructure',
+    'Electricity',
+    'Water',
+    'Cleanliness',
+    'Parking',
+    'Other'
+  ];
+
+  const STATUSES = [
+    'ALL',
+    'Submitted',
+    'Under Review',
+    'In Progress',
+    'Resolved',
+    'Rejected'
+  ];
+
+  const PRIORITIES = [
+    'ALL',
+    'Urgent',
+    'High',
+    'Medium',
+    'Low'
+  ];
+
   const filteredCases = complaints.filter(c => {
-    if (triageFilter === 'ALL') return true;
-    return c.status === triageFilter;
+    // Status Filter
+    if (triageFilter !== 'ALL') {
+      const normStatus = (c.status || '').toUpperCase().replace(/_/g, ' ');
+      const normFilter = triageFilter.toUpperCase().replace(/_/g, ' ');
+      if (!normStatus.includes(normFilter)) return false;
+    }
+
+    // Category Filter
+    if (categoryFilter !== 'ALL') {
+      if (c.category !== categoryFilter) return false;
+    }
+
+    // Priority Filter
+    if (priorityFilter !== 'ALL') {
+      const p = (c.priority || c.severity || '').toUpperCase();
+      if (p !== priorityFilter.toUpperCase()) return false;
+    }
+
+    // Search Query
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return (
+        c.title?.toLowerCase().includes(q) ||
+        c.id?.toLowerCase().includes(q) ||
+        c.studentName?.toLowerCase().includes(q) ||
+        c.studentUsn?.toLowerCase().includes(q) ||
+        c.location?.toLowerCase().includes(q) ||
+        c.description?.toLowerCase().includes(q)
+      );
+    }
+
+    return true;
   });
 
   const handleExecuteTriage = (e) => {
     e.preventDefault();
     if (!selectedCaseForAction) return;
 
-    const labels = {
-      'UNDER_REVIEW': 'Under Review',
-      'ACTION_REQUIRED': 'Action Required',
-      'COMMITTEE_REVIEW': 'Committee Review',
-      'RESOLVED': 'Resolved'
-    };
-
     updateComplaintStatus(
       selectedCaseForAction.id,
       actionStatus,
-      labels[actionStatus],
-      officerNote || "Administrative review action logged."
+      actionStatus,
+      officerNote || `Status marked as ${actionStatus} by Facilities Administrator.`
     );
 
     setSelectedCaseForAction(null);
@@ -44,13 +101,14 @@ export const AdminDashboard = () => {
     setTimeout(() => {
       const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
         generatedAt: new Date().toISOString(),
-        institution: "University Academic Rights & Ombudsperson Registry",
-        metrics: adminMetrics,
-        activeCases: complaints
+        institution: "Smart Campus Infrastructure & Ombudsperson Directorate",
+        adminOfficer: user?.name || "Oversight Administrator",
+        totalCases: complaints.length,
+        cases: complaints
       }, null, 2));
       const downloadAnchor = document.createElement('a');
       downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", `Institutional_Compliance_Audit_${Date.now()}.json`);
+      downloadAnchor.setAttribute("download", `Smart_Campus_Grievance_Report_${Date.now()}.json`);
       document.body.appendChild(downloadAnchor);
       downloadAnchor.click();
       downloadAnchor.remove();
@@ -58,327 +116,290 @@ export const AdminDashboard = () => {
     }, 600);
   };
 
-  return (
-    <div className="py-6 space-y-8 w-full min-w-0 animate-in fade-in duration-300">
-      {/* Executive Header Banner */}
-      <div className="p-6 sm:p-8 bg-[#131b2e] text-[#dae2fd] rounded-md border border-[#c6c6cd]/20 shadow-md relative overflow-hidden w-full min-w-0">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-[radial-gradient(circle_at_top_right,rgba(251,224,155,0.15),transparent_70%)] pointer-events-none"></div>
+  const getStatusBadge = (status) => {
+    const s = (status || '').toUpperCase();
+    if (s.includes('RESOLVED')) {
+      return <span className="px-2.5 py-1 bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-xs font-semibold rounded-md border border-emerald-300 dark:border-emerald-700">✓ Resolved</span>;
+    }
+    if (s.includes('PROGRESS') || s.includes('ACTION') || s.includes('COMMITTEE')) {
+      return <span className="px-2.5 py-1 bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 text-xs font-semibold rounded-md border border-blue-300 dark:border-blue-700">⚡ In Progress</span>;
+    }
+    if (s.includes('REJECTED')) {
+      return <span className="px-2.5 py-1 bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 text-xs font-semibold rounded-md border border-rose-300 dark:border-rose-700">✕ Rejected</span>;
+    }
+    if (s.includes('SUBMITTED')) {
+      return <span className="px-2.5 py-1 bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-xs font-semibold rounded-md border border-amber-300 dark:border-amber-700">⏳ Submitted</span>;
+    }
+    return <span className="px-2.5 py-1 bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 text-xs font-semibold rounded-md border border-purple-300 dark:border-purple-700">🔍 Under Review</span>;
+  };
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <div className="flex items-center space-x-2 mb-2">
-              <span className="material-symbols-outlined text-[#fbe09b] text-[20px]">
-                shield
+  return (
+    <div className="py-6 space-y-8 w-full min-w-0">
+      {/* Top Banner */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#c6c6cd]/50 dark:border-[#45464d]/50 pb-6">
+        <div>
+          <span className="font-label-caps text-xs uppercase tracking-widest text-[#6f5c24] dark:text-[#fbe09b]">
+            Institutional Oversight Directorate
+          </span>
+          <h1 className="font-headline-xl text-2xl sm:text-3xl font-bold text-[#0f172a] dark:text-[#dae2fd] mt-1">
+            Admin Grievance & Damage Triage
+          </h1>
+          <p className="text-xs text-[#76777d] mt-1">
+            Logged in as <strong className="text-[#0f172a] dark:text-white">{user?.name}</strong> (Facilities & Ombuds Officer)
+          </p>
+        </div>
+
+        <button
+          onClick={handleExportComplianceReport}
+          className="bg-[#0f172a] dark:bg-[#3b82f6] text-white px-5 py-2.5 rounded-xl text-xs font-label-caps uppercase tracking-wider hover:opacity-90 transition-all flex items-center space-x-2 shadow-sm self-start md:self-auto"
+        >
+          <span className="material-symbols-outlined text-[18px]">download</span>
+          <span>{downloadSuccess ? 'Exporting...' : 'Export Audit Report'}</span>
+        </button>
+      </div>
+
+      {/* Metrics Row */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="bg-white dark:bg-[#131b2e] rounded-xl p-4 border border-[#c6c6cd]/50 dark:border-[#45464d]/50 shadow-xs">
+          <div className="text-xs font-label-caps uppercase text-[#76777d]">Total Caseload</div>
+          <div className="text-2xl font-bold text-[#0f172a] dark:text-white mt-1">{complaints.length}</div>
+          <div className="text-[11px] text-gray-400">All Campus Sections</div>
+        </div>
+
+        <div className="bg-white dark:bg-[#131b2e] rounded-xl p-4 border border-amber-200 dark:border-amber-900/50 shadow-xs">
+          <div className="text-xs font-label-caps uppercase text-amber-700 dark:text-amber-400">Needs Triage</div>
+          <div className="text-2xl font-bold text-amber-600 dark:text-amber-300 mt-1">
+            {complaints.filter(c => c.status === 'Submitted' || c.status === 'Under Review').length}
+          </div>
+          <div className="text-[11px] text-gray-400">Pending Officer Action</div>
+        </div>
+
+        <div className="bg-white dark:bg-[#131b2e] rounded-xl p-4 border border-blue-200 dark:border-blue-900/50 shadow-xs">
+          <div className="text-xs font-label-caps uppercase text-blue-700 dark:text-blue-400">Under Repair</div>
+          <div className="text-2xl font-bold text-blue-600 dark:text-blue-300 mt-1">
+            {complaints.filter(c => c.status === 'In Progress' || c.status === 'ACTION_REQUIRED').length}
+          </div>
+          <div className="text-[11px] text-gray-400">Assigned Crews</div>
+        </div>
+
+        <div className="bg-white dark:bg-[#131b2e] rounded-xl p-4 border border-emerald-200 dark:border-emerald-900/50 shadow-xs">
+          <div className="text-xs font-label-caps uppercase text-emerald-700 dark:text-emerald-400">Remediated</div>
+          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-300 mt-1">
+            {complaints.filter(c => c.status === 'Resolved' || c.status === 'RESOLVED').length}
+          </div>
+          <div className="text-[11px] text-gray-400">100% SLA Compliance</div>
+        </div>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div className="bg-white dark:bg-[#131b2e] p-5 rounded-2xl border border-[#c6c6cd]/60 dark:border-[#45464d]/60 space-y-4 shadow-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          {/* Search */}
+          <div className="sm:col-span-1">
+            <label className="block text-[11px] font-label-caps uppercase text-[#76777d] mb-1">Search Keyword</label>
+            <div className="relative">
+              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-[18px]">
+                search
               </span>
-              <span className="font-label-caps text-xs uppercase tracking-widest text-[#fbe09b]">
-                Executive Administrative Console
-              </span>
+              <input
+                type="text"
+                placeholder="ID, title, student..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#0f172a] text-xs text-[#0f172a] dark:text-white"
+              />
             </div>
-            <h1 className="font-display-lg text-2xl sm:text-3xl md:text-4xl text-[#ffffff] font-bold leading-tight">
-              Institutional Overview
-            </h1>
-            <p className="font-body-md text-xs sm:text-sm text-[#bec6e0] mt-1 max-w-2xl leading-relaxed">
-              Executive summary of active compliance, behavioral reports, and academic integrity cases requiring administrative oversight and committee review.
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <button
-              onClick={handleExportComplianceReport}
-              disabled={downloadSuccess}
-              className="px-4 py-2 bg-[#fbe09b] text-[#241a00] font-label-caps text-xs uppercase tracking-wider rounded hover:bg-[#dec482] transition-colors flex items-center gap-1.5 shadow-xs font-bold"
+          {/* Status Filter */}
+          <div>
+            <label className="block text-[11px] font-label-caps uppercase text-[#76777d] mb-1">Filter by Status</label>
+            <select
+              value={triageFilter}
+              onChange={(e) => setTriageFilter(e.target.value)}
+              className="w-full py-2 px-3 rounded-lg border border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#0f172a] text-xs text-[#0f172a] dark:text-white"
             >
-              <span className="material-symbols-outlined text-[16px]">file_download</span>
-              <span>{downloadSuccess ? 'Compiling Audit...' : 'Export Audit Report'}</span>
-            </button>
-            <Link
-              to="/report"
-              className="px-4 py-2 bg-[#ffffff]/10 border border-[#dae2fd]/30 text-[#ffffff] font-label-caps text-xs uppercase tracking-wider rounded hover:bg-[#ffffff]/20 transition-colors flex items-center gap-1.5"
+              {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+
+          {/* Category Filter */}
+          <div>
+            <label className="block text-[11px] font-label-caps uppercase text-[#76777d] mb-1">Filter by Category</label>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="w-full py-2 px-3 rounded-lg border border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#0f172a] text-xs text-[#0f172a] dark:text-white"
             >
-              <span className="material-symbols-outlined text-[16px]">add</span>
-              <span>Direct Intake</span>
-            </Link>
+              {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+
+          {/* Priority Filter */}
+          <div>
+            <label className="block text-[11px] font-label-caps uppercase text-[#76777d] mb-1">Filter by Priority</label>
+            <select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              className="w-full py-2 px-3 rounded-lg border border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#0f172a] text-xs text-[#0f172a] dark:text-white"
+            >
+              {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
           </div>
         </div>
       </div>
 
-      {/* High-Level Metrics Grid (4 cards) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 w-full min-w-0">
-        {/* Metric 1 */}
-        <div className="bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] p-5 rounded-md shadow-xs flex flex-col justify-between h-36">
-          <div className="flex justify-between items-start">
-            <span className="font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#7c839b]">
-              Total Active Cases
-            </span>
-            <span className="material-symbols-outlined text-[#6f5c24] dark:text-[#fbe09b]">
-              folder_open
-            </span>
-          </div>
-          <div>
-            <div className="font-headline-xl text-3xl font-bold text-[#0f172a] dark:text-[#dae2fd]">
-              {adminMetrics.totalOpenCases}
-            </div>
-            <div className="font-metadata text-[11px] text-[#ba1a1a] mt-0.5 flex items-center">
-              <span className="material-symbols-outlined text-[14px] mr-0.5">arrow_upward</span>
-              +12% vs prior cycle
-            </div>
-          </div>
+      {/* Cases Table / Cards */}
+      <div className="bg-white dark:bg-[#131b2e] rounded-2xl border border-[#c6c6cd]/60 dark:border-[#45464d]/60 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-[#c6c6cd]/40 dark:border-[#45464d]/40 flex justify-between items-center">
+          <h2 className="font-headline-md text-base font-bold text-[#0f172a] dark:text-white">
+            Grievances & Incident Triage ({filteredCases.length})
+          </h2>
         </div>
 
-        {/* Metric 2 */}
-        <div className="bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] p-5 rounded-md shadow-xs flex flex-col justify-between h-36">
-          <div className="flex justify-between items-start">
-            <span className="font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#7c839b]">
-              Hearings Pending
-            </span>
-            <span className="material-symbols-outlined text-[#6f5c24] dark:text-[#fbe09b]">
-              gavel
-            </span>
+        {filteredCases.length === 0 ? (
+          <div className="p-12 text-center text-xs text-[#76777d]">
+            No grievances match the specified administrative criteria.
           </div>
-          <div>
-            <div className="font-headline-xl text-3xl font-bold text-[#0f172a] dark:text-[#dae2fd]">
-              {adminMetrics.committeePending}
-            </div>
-            <div className="font-metadata text-[11px] text-[#6f5c24] dark:text-[#fbe09b] mt-0.5">
-              3 scheduled this week
-            </div>
-          </div>
-        </div>
+        ) : (
+          <div className="divide-y divide-[#c6c6cd]/30 dark:divide-[#45464d]/30">
+            {filteredCases.map(item => (
+              <div key={item.id} className="p-5 sm:p-6 hover:bg-[#f8fafc] dark:hover:bg-[#162035] transition-colors">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  {/* Main Details */}
+                  <div className="space-y-2 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-[#0f172a] dark:text-white bg-[#f0edea] dark:bg-[#1e293b] px-2 py-0.5 rounded">
+                        {item.id}
+                      </span>
+                      <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-900">
+                        {item.category}
+                      </span>
+                      <span className="text-xs text-gray-500">
+                        Priority: <strong className={item.priority === 'Urgent' ? 'text-red-500' : 'text-gray-700 dark:text-gray-300'}>{item.priority || item.severity}</strong>
+                      </span>
+                    </div>
 
-        {/* Metric 3 */}
-        <div className="bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] p-5 rounded-md shadow-xs flex flex-col justify-between h-36">
-          <div className="flex justify-between items-start">
-            <span className="font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#7c839b]">
-              Avg Resolution Time
-            </span>
-            <span className="material-symbols-outlined text-[#6f5c24] dark:text-[#fbe09b]">
-              timelapse
-            </span>
-          </div>
-          <div>
-            <div className="font-headline-xl text-3xl font-bold text-[#0f172a] dark:text-[#dae2fd]">
-              {adminMetrics.avgResolutionDays} <span className="text-base font-normal">Days</span>
-            </div>
-            <div className="font-metadata text-[11px] text-[#6f5c24] dark:text-[#fbe09b] mt-0.5">
-              98.4% within SLA
-            </div>
-          </div>
-        </div>
-
-        {/* Metric 4 */}
-        <div className="bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] p-5 rounded-md shadow-xs flex flex-col justify-between h-36">
-          <div className="flex justify-between items-start">
-            <span className="font-label-caps text-xs uppercase tracking-wider text-[#45464d] dark:text-[#7c839b]">
-              Appeals Filed
-            </span>
-            <span className="material-symbols-outlined text-[#6f5c24] dark:text-[#fbe09b]">
-              balance
-            </span>
-          </div>
-          <div>
-            <div className="font-headline-xl text-3xl font-bold text-[#0f172a] dark:text-[#dae2fd]">
-              {adminMetrics.appealsFiled}
-            </div>
-            <div className="font-metadata text-[11px] text-[#76777d] mt-0.5">
-              Under Dean Review
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Triage Queue & Category Breakdown (12 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full min-w-0">
-        {/* Main Triage Table (8 cols) */}
-        <div className="lg:col-span-8 min-w-0 bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] rounded-md shadow-xs overflow-hidden">
-          <div className="p-5 border-b border-[#c6c6cd]/60 dark:border-[#45464d]/60 flex flex-wrap justify-between items-center gap-3">
-            <div>
-              <h2 className="font-headline-lg text-lg sm:text-xl font-bold text-[#0f172a] dark:text-[#dae2fd]">
-                Case Triage & Hearing Docket
-              </h2>
-              <p className="font-metadata text-xs text-[#45464d] dark:text-[#c6c6cd]">
-                Active cases awaiting ombudsperson action or status transition
-              </p>
-            </div>
-
-            {/* Status Filter Buttons */}
-            <div className="flex flex-wrap items-center gap-1.5 font-label-caps text-xs">
-              {['ALL', 'UNDER_REVIEW', 'ACTION_REQUIRED', 'COMMITTEE_REVIEW', 'RESOLVED'].map(st => (
-                <button
-                  key={st}
-                  onClick={() => setTriageFilter(st)}
-                  className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap ${
-                    triageFilter === st
-                      ? 'bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e] font-bold'
-                      : 'bg-[#f0edea] dark:bg-[#131b2e] text-[#45464d] dark:text-[#c6c6cd] hover:bg-[#eae8e5]'
-                  }`}
-                >
-                  {st.replace('_', ' ')}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="overflow-x-auto w-full min-w-0">
-            <table className="w-full text-left border-collapse min-w-[550px]">
-              <thead>
-                <tr className="bg-[#f6f3f0] dark:bg-[#131b2e] border-b border-[#c6c6cd]/60 dark:border-[#45464d]/60 font-label-caps text-[11px] uppercase tracking-wider text-[#45464d] dark:text-[#7c839b]">
-                  <th className="px-6 py-3.5">Ref ID & Title</th>
-                  <th className="px-6 py-3.5">Assigned Officer</th>
-                  <th className="px-6 py-3.5">Status</th>
-                  <th className="px-6 py-3.5 text-right">Triage Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#c6c6cd]/40 dark:divide-[#45464d]/40 text-xs sm:text-sm font-body-md">
-                {filteredCases.map((item) => (
-                  <tr key={item.id} className="hover:bg-[#f6f3f0]/80 dark:hover:bg-[#292a2e]/60 transition-colors">
-                    <td className="px-6 py-4">
-                      <Link
-                        to={`/complaints/${item.id}`}
-                        className="font-semibold text-[#0f172a] dark:text-[#dae2fd] hover:underline block line-clamp-1"
-                      >
+                    <h3 className="font-headline-md text-base font-bold text-[#0f172a] dark:text-white">
+                      <Link to={`/complaints/${item.id}`} className="hover:underline">
                         {item.title}
                       </Link>
-                      <span className="font-metadata text-[11px] text-[#76777d] font-mono">
-                        #{item.id} • {item.department}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 font-metadata text-xs text-[#45464d] dark:text-[#c6c6cd] whitespace-nowrap">
-                      {item.assignedOfficer}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="inline-block px-2.5 py-0.5 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] text-[10px] font-label-caps uppercase rounded">
-                        {item.statusLabel}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-right whitespace-nowrap">
+                    </h3>
+
+                    <p className="text-xs text-gray-600 dark:text-gray-300">
+                      {item.description}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-4 text-[11px] text-gray-500 pt-1">
+                      <span>Reporter: <strong>{item.isAnonymous ? 'Confidential Scholar' : (item.studentName || 'Student')}</strong></span>
+                      <span>Location: <strong>{item.location || 'Campus Facilities'}</strong></span>
+                      <span>Date: {item.dateFiled || 'Recently'}</span>
+                      {item.aiPrediction && (
+                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center space-x-1">
+                          <span className="material-symbols-outlined text-[13px]">smart_toy</span>
+                          <span>AI: {item.aiPrediction.predictedCategory} ({item.aiPrediction.confidencePercent || item.aiPrediction.confidence + '%'})</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Actions & Status */}
+                  <div className="flex lg:flex-col items-center lg:items-end justify-between gap-3 shrink-0">
+                    <div>{getStatusBadge(item.status)}</div>
+                    <div className="flex items-center space-x-2">
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedCaseForAction(item);
-                          setActionStatus(item.status);
+                          setActionStatus(item.status || 'In Progress');
                         }}
-                        className="px-3 py-1.5 bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e] rounded text-xs font-label-caps uppercase hover:opacity-90 transition-opacity"
+                        className="bg-[#0f172a] dark:bg-[#3b82f6] text-white px-3.5 py-1.5 rounded-lg text-xs font-label-caps uppercase hover:opacity-90 transition-all flex items-center space-x-1"
                       >
-                        Triage
+                        <span className="material-symbols-outlined text-[14px]">tune</span>
+                        <span>Update Status</span>
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Category Breakdown & Compliance Analytics (4 cols) */}
-        <div className="lg:col-span-4 min-w-0 space-y-6">
-          <div className="bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] rounded-md p-6 shadow-xs space-y-4">
-            <h3 className="font-headline-lg text-lg font-bold text-[#0f172a] dark:text-[#dae2fd] pb-2 border-b border-[#c6c6cd]/50">
-              Grievance Distribution
-            </h3>
-
-            <div className="space-y-4">
-              {adminMetrics.breakdownByCategory.map((cat, idx) => (
-                <div key={idx} className="space-y-1">
-                  <div className="flex justify-between text-xs font-metadata">
-                    <span className="text-[#0f172a] dark:text-[#dae2fd] font-medium">{cat.name}</span>
-                    <span className="text-[#76777d]">{cat.count} cases ({cat.percentage}%)</span>
-                  </div>
-                  <div className="w-full h-2 bg-[#f0edea] dark:bg-[#131b2e] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#0f172a] dark:bg-[#fbe09b] rounded-full"
-                      style={{ width: `${cat.percentage}%` }}
-                    ></div>
+                      <Link
+                        to={`/complaints/${item.id}`}
+                        className="p-1.5 rounded-lg border border-[#c6c6cd] dark:border-[#45464d] text-gray-600 dark:text-gray-300 hover:bg-[#f0edea] dark:hover:bg-[#1e293b]"
+                        title="View Full Case"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">visibility</span>
+                      </Link>
+                    </div>
                   </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
           </div>
-
-          {/* Quick Legal Precedent Search */}
-          <div className="bg-[#f0edea] dark:bg-[#1a233a] border border-[#c6c6cd] dark:border-[#45464d] rounded-md p-6 space-y-3">
-            <span className="font-label-caps text-[10px] uppercase tracking-widest text-[#6f5c24] dark:text-[#fbe09b]">
-              Administrative Toolkit
-            </span>
-            <h4 className="font-headline-lg text-base font-bold text-[#0f172a] dark:text-[#dae2fd]">
-              Legal Precedent & Clause Query
-            </h4>
-            <p className="font-body-md text-xs text-[#45464d] dark:text-[#c6c6cd] leading-relaxed">
-              Query prior ombudsperson rulings on fee adjustments, grade arbitration, or whistleblower confidentiality.
-            </p>
-            <Link
-              to="/ai-assistant"
-              className="inline-block px-4 py-2 bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e] text-xs font-label-caps uppercase tracking-wider rounded hover:opacity-90"
-            >
-              Launch Legal AI Engine →
-            </Link>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Triage Action Modal */}
+      {/* Administrative Status Triage Modal */}
       {selectedCaseForAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-[#ffffff] dark:bg-[#1e1f23] border border-[#c6c6cd] dark:border-[#45464d] rounded-md shadow-2xl p-6 sm:p-8 relative">
-            <button
-              onClick={() => setSelectedCaseForAction(null)}
-              className="absolute top-4 right-4 text-[#76777d]"
-            >
-              <span className="material-symbols-outlined text-[22px]">close</span>
-            </button>
-
-            <span className="font-label-caps text-xs uppercase tracking-widest text-[#6f5c24] dark:text-[#fbe09b]">
-              Tribunal Action
-            </span>
-            <h3 className="font-headline-lg text-2xl font-bold text-[#0f172a] dark:text-[#dae2fd] mt-1 mb-2">
-              Triage Case #{selectedCaseForAction.id}
-            </h3>
-            <p className="font-body-md text-xs text-[#45464d] dark:text-[#c6c6cd] mb-4">
-              {selectedCaseForAction.title}
-            </p>
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#131b2e] rounded-2xl max-w-lg w-full p-6 space-y-5 border border-[#c6c6cd]/60 dark:border-[#45464d]/60 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-start">
+              <div>
+                <span className="text-[10px] font-label-caps uppercase text-[#6f5c24] dark:text-[#fbe09b]">
+                  Administrative Status Triage
+                </span>
+                <h3 className="font-headline-md text-lg font-bold text-[#0f172a] dark:text-white">
+                  Update Case #{selectedCaseForAction.id}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCaseForAction(null)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
 
             <form onSubmit={handleExecuteTriage} className="space-y-4">
               <div>
-                <label className="block font-label-caps text-xs uppercase text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                  Transition Status
+                <label className="block text-xs font-label-caps uppercase text-[#76777d] mb-1">
+                  Assign New Status
                 </label>
                 <select
                   value={actionStatus}
                   onChange={(e) => setActionStatus(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5]"
+                  className="w-full py-2.5 px-3 rounded-lg border border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#1a233a] text-sm text-[#0f172a] dark:text-white font-semibold"
                 >
-                  <option value="UNDER_REVIEW">Under Review (Intake Audit)</option>
-                  <option value="ACTION_REQUIRED">Action Required (Request Evidence)</option>
-                  <option value="COMMITTEE_REVIEW">Committee Review (Schedule Hearing)</option>
-                  <option value="RESOLVED">Resolved (Issue Formal Finding)</option>
+                  <option value="Submitted">Submitted</option>
+                  <option value="Under Review">Under Review</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Resolved">Resolved</option>
+                  <option value="Rejected">Rejected</option>
                 </select>
               </div>
 
               <div>
-                <label className="block font-label-caps text-xs uppercase text-[#45464d] dark:text-[#c6c6cd] mb-1">
-                  Official Administrative Finding / Direction
+                <label className="block text-xs font-label-caps uppercase text-[#76777d] mb-1">
+                  Officer Remediation Note / Audit Reason
                 </label>
                 <textarea
-                  rows="4"
-                  required
+                  rows={3}
                   value={officerNote}
                   onChange={(e) => setOfficerNote(e.target.value)}
-                  placeholder="State the rationale for status modification and next instructions for the student or department..."
-                  className="w-full px-3 py-2 bg-[#f0edea] dark:bg-[#131b2e] border border-[#c6c6cd] rounded text-sm text-[#1c1c1a] dark:text-[#e2e2e5]"
-                ></textarea>
+                  placeholder="e.g. Dispatched structural maintenance crew to seal wall fissure; remediation scheduled for completion within 12 hours..."
+                  className="w-full py-2 px-3 rounded-lg border border-[#c6c6cd] dark:border-[#45464d] bg-[#fcf9f6] dark:bg-[#1a233a] text-xs text-[#0f172a] dark:text-white"
+                />
               </div>
 
-              <div className="pt-2 flex justify-end gap-3">
+              <div className="flex justify-end space-x-3 pt-3 border-t border-[#c6c6cd]/40 dark:border-[#45464d]/40">
                 <button
                   type="button"
                   onClick={() => setSelectedCaseForAction(null)}
-                  className="px-4 py-2 text-xs font-label-caps text-[#76777d]"
+                  className="px-4 py-2 border border-[#c6c6cd] dark:border-[#45464d] rounded-lg text-xs font-label-caps uppercase"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e] font-label-caps text-xs uppercase tracking-wider rounded hover:opacity-90"
+                  className="bg-[#0f172a] dark:bg-[#3b82f6] text-white px-6 py-2 rounded-lg text-xs font-label-caps uppercase tracking-wider hover:opacity-90 shadow-sm"
                 >
-                  Execute Triage Directive
+                  Save Status Update
                 </button>
               </div>
             </form>

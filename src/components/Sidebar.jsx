@@ -10,19 +10,18 @@ export const Sidebar = () => {
   const isStudent = user.role === 'STUDENT';
   const isAdmin = user.role === 'ADMIN';
 
-  // Role-specific navigation items
   const studentNavItems = [
     { to: "/dashboard", icon: "dashboard", label: "Dashboard" },
-    { to: "/complaints", icon: "gavel", label: "My Grievances" },
-    { to: "/ai-assistant", icon: "smart_toy", label: "AI Rights Advisor" },
-    { to: "/history", icon: "history", label: "Case History" },
+    { to: "/report", icon: "add_photo_alternate", label: "Report Damage & Grievance" },
+    { to: "/history", icon: "history", label: "Grievance History" },
+    { to: "/ai-assistant", icon: "smart_toy", label: "Campus AI Advisor" },
     { to: "/profile", icon: "account_circle", label: "Student Profile" }
   ];
 
   const adminNavItems = [
     { to: "/admin", icon: "admin_panel_settings", label: "Admin Oversight", badge: "OFFICER" },
-    { to: "/history", icon: "gavel", label: "Case Registry & Audits" },
-    { to: "/ai-assistant", icon: "smart_toy", label: "Rights Advisor" },
+    { to: "/history", icon: "history", label: "Grievance Registry" },
+    { to: "/ai-assistant", icon: "smart_toy", label: "AI Advisor" },
     { to: "/profile", icon: "account_circle", label: "Officer Profile" }
   ];
 
@@ -32,41 +31,28 @@ export const Sidebar = () => {
     <nav className="hidden lg:flex flex-col fixed left-0 top-0 h-screen w-64 py-8 bg-[#f6f3f0] dark:bg-[#131b2e] border-r border-[#c6c6cd] dark:border-[#45464d] z-40 transition-all duration-300">
       {/* Brand Header */}
       <div className="px-6 mb-8 flex items-center space-x-3">
-        <div className="w-10 h-10 rounded-full bg-[#0f172a] text-[#ffffff] flex items-center justify-center border border-[#c6c6cd] dark:border-[#76777d] shadow-sm shrink-0">
-          <span className="material-symbols-outlined text-[22px]">account_balance</span>
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#0f172a] to-[#334155] dark:from-[#3b82f6] dark:to-[#60a5fa] text-white flex items-center justify-center shadow-md shrink-0">
+          <span className="material-symbols-outlined text-[24px]">school</span>
         </div>
         <div>
-          <h1 className="font-headline-lg text-[18px] leading-tight font-bold text-[#0f172a] dark:text-[#dae2fd]">
-            Campus Rights
+          <h1 className="font-headline-lg text-[16px] leading-tight font-bold text-[#0f172a] dark:text-[#dae2fd]">
+            Smart Campus AI
           </h1>
-          <p className="font-label-caps text-[10px] uppercase tracking-wider text-[#45464d] dark:text-[#7c839b]">
-            {isAdmin ? 'Oversight Directorate' : 'Scholar Portal'}
+          <p className="text-[10px] font-label-caps uppercase tracking-wider text-[#6f5c24] dark:text-[#93c5fd]">
+            {isAdmin ? 'Facilities Directorate' : 'Grievance Redressal'}
           </p>
         </div>
       </div>
 
-      {/* Primary Action Button: Shown exclusively for Students */}
+      {/* Primary Action Button: Shown for Students */}
       {isStudent && (
-        <div className="px-6 mb-8">
+        <div className="px-6 mb-6">
           <Link
             to="/report"
-            className="w-full bg-[#0f172a] dark:bg-[#dae2fd] text-[#ffffff] dark:text-[#131b2e] py-3 px-4 rounded font-label-caps text-xs tracking-widest hover:opacity-90 transition-all flex items-center justify-center space-x-2 shadow-sm"
+            className="w-full bg-[#0f172a] dark:bg-[#3b82f6] text-white py-3 px-4 rounded-xl text-xs font-label-caps tracking-widest hover:opacity-90 transition-all flex items-center justify-center space-x-2 shadow-sm"
           >
-            <span className="material-symbols-outlined text-[18px]">add</span>
-            <span>REPORT INCIDENT</span>
-          </Link>
-        </div>
-      )}
-
-      {/* Admin Quick Action Button: Shown for Admin */}
-      {isAdmin && (
-        <div className="px-6 mb-8">
-          <Link
-            to="/admin"
-            className="w-full bg-[#6f5c24] dark:bg-[#fbe09b] text-[#ffffff] dark:text-[#241a00] py-3 px-4 rounded font-label-caps text-xs tracking-widest hover:opacity-90 transition-all flex items-center justify-center space-x-2 shadow-sm font-bold"
-          >
-            <span className="material-symbols-outlined text-[18px]">shield</span>
-            <span>CASE TRIAGE DESK</span>
+            <span className="material-symbols-outlined text-[18px]">add_circle</span>
+            <span>REPORT DAMAGE</span>
           </Link>
         </div>
       )}
@@ -78,17 +64,17 @@ export const Sidebar = () => {
             key={item.to}
             to={item.to}
             className={({ isActive }) =>
-              `flex items-center space-x-3 px-4 py-3 rounded-md transition-all duration-200 ${
+              `flex items-center space-x-3 px-4 py-2.5 rounded-xl text-xs font-medium transition-all ${
                 isActive
-                  ? 'bg-[#f8dd98] dark:bg-[#6f5c24] text-[#746128] dark:text-[#fbe09b] font-bold shadow-xs'
-                  : 'text-[#45464d] dark:text-[#bec6e0] hover:bg-[#eae8e5] dark:hover:bg-[#1e293b]'
+                  ? 'bg-white dark:bg-[#1a233a] text-[#0f172a] dark:text-white shadow-xs font-bold'
+                  : 'text-[#76777d] hover:text-[#0f172a] dark:hover:text-white hover:bg-white/50 dark:hover:bg-[#1a233a]/50'
               }`
             }
           >
             <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
-            <span className="font-label-caps text-xs tracking-wider uppercase">{item.label}</span>
+            <span className="flex-1">{item.label}</span>
             {item.badge && (
-              <span className="ml-auto text-[9px] font-bold bg-[#131b2e] text-[#dae2fd] dark:bg-[#fbe09b] dark:text-[#241a00] px-1.5 py-0.5 rounded">
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                 {item.badge}
               </span>
             )}
@@ -96,32 +82,15 @@ export const Sidebar = () => {
         ))}
       </div>
 
-      {/* Footer Info / Help Center */}
-      <div className="px-4 mt-auto pt-4 border-t border-[#c6c6cd]/40 dark:border-[#45464d]/40">
+      {/* Public Landing Link Footer */}
+      <div className="px-6 pt-4 border-t border-[#c6c6cd]/40 dark:border-[#45464d]/40 space-y-2">
         <Link
-          to="/ai-assistant"
-          className="flex items-center space-x-3 px-4 py-2.5 rounded-md text-[#45464d] dark:text-[#bec6e0] hover:bg-[#eae8e5] dark:hover:bg-[#1e293b] transition-colors"
+          to="/"
+          className="text-xs text-gray-500 hover:text-blue-500 flex items-center space-x-2"
         >
-          <span className="material-symbols-outlined text-[20px]">help_outline</span>
-          <span className="font-label-caps text-xs tracking-wider uppercase">Rights Handbook</span>
+          <span className="material-symbols-outlined text-[16px]">public</span>
+          <span>Public Portal Home</span>
         </Link>
-
-        {/* Current user badge */}
-        <div className="mt-3 px-4 py-2.5 bg-[#eae8e5] dark:bg-[#1a233a] rounded-md flex items-center space-x-3">
-          <img
-            src={user.avatarUrl}
-            alt={user.name}
-            className="w-7 h-7 rounded-full object-cover border border-[#c6c6cd]"
-          />
-          <div className="overflow-hidden">
-            <p className="font-metadata text-xs font-semibold text-[#0f172a] dark:text-[#dae2fd] truncate">
-              {user.name}
-            </p>
-            <p className="font-label-caps text-[9px] text-[#45464d] dark:text-[#7c839b] truncate">
-              {isAdmin ? `OFFICER: ${user.usn}` : `USN: ${user.usn}`}
-            </p>
-          </div>
-        </div>
       </div>
     </nav>
   );

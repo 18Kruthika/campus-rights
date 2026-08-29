@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Outlet } from 'react-router-dom';
 import { StoreProvider, useCampusStore } from './services/store';
 import { Layout } from './components/Layout';
+import { Landing } from './pages/Landing';
 import { Login } from './pages/Login';
 import { SignUp } from './pages/SignUp';
 import { Dashboard } from './pages/Dashboard';
@@ -14,9 +15,8 @@ import { AdminDashboard } from './pages/AdminDashboard';
 
 /**
  * ProtectedRoute Component:
- * - Directs unauthenticated users to /login
- * - Enforces role-based access control (Student vs Admin)
- * - Redirects mismatched role attempts back to appropriate dashboard
+ * - Redirects unauthenticated users to /login
+ * - Enforces role-based access control
  */
 export const ProtectedRoute = ({ allowedRoles, children }) => {
   const { isAuthenticated, user } = useCampusStore();
@@ -38,18 +38,18 @@ export const ProtectedRoute = ({ allowedRoles, children }) => {
 };
 
 /**
- * RootRedirect Component:
- * Dynamically routes to /admin for Admins and /dashboard for Students, or /login if unauthenticated.
+ * PublicOrRedirect Component:
+ * If logged in, provides direct access to portal or landing
  */
-const RootRedirect = () => {
+const RootDispatcher = () => {
   const { isAuthenticated, user } = useCampusStore();
-  if (!isAuthenticated || !user) {
-    return <Navigate to="/login" replace />;
+  if (isAuthenticated && user) {
+    if (user.role === 'ADMIN') {
+      return <Navigate to="/admin" replace />;
+    }
+    return <Navigate to="/dashboard" replace />;
   }
-  if (user.role === 'ADMIN') {
-    return <Navigate to="/admin" replace />;
-  }
-  return <Navigate to="/dashboard" replace />;
+  return <Landing />;
 };
 
 function App() {
@@ -57,33 +57,23 @@ function App() {
     <StoreProvider>
       <BrowserRouter>
         <Routes>
-          {/* Public Auth Routes */}
+          {/* Public Landing & Showcase */}
+          <Route path="/" element={<RootDispatcher />} />
+          <Route path="/landing" element={<Landing />} />
+
+          {/* Authentication Routes */}
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<SignUp />} />
 
-          {/* Authenticated Portal Shell (Protected) */}
+          {/* Protected Portal Shell */}
           <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-            {/* Root Dispatcher */}
-            <Route path="/" element={<RootRedirect />} />
-
             {/* Student-Exclusive Routes */}
             <Route path="/dashboard" element={
               <ProtectedRoute allowedRoles={['STUDENT']}>
                 <Dashboard />
               </ProtectedRoute>
             } />
-            <Route path="/student" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/student/dashboard" element={
-              <ProtectedRoute allowedRoles={['STUDENT']}>
-                <Dashboard />
-              </ProtectedRoute>
-            } />
             <Route path="/report" element={
-              <ProtectedRoute allowedRoles={['STUDENT']}>
-                <ReportIncident />
-              </ProtectedRoute>
-            } />
-            <Route path="/student/report" element={
               <ProtectedRoute allowedRoles={['STUDENT']}>
                 <ReportIncident />
               </ProtectedRoute>
@@ -95,25 +85,17 @@ function App() {
                 <AdminDashboard />
               </ProtectedRoute>
             } />
-            <Route path="/admin/dashboard" element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminDashboard />
-              </ProtectedRoute>
-            } />
 
-            {/* Shared Authenticated Routes (Accessible to both Student and Admin) */}
+            {/* Shared Authenticated Routes */}
             <Route path="/complaints" element={<History />} />
-            <Route path="/student/complaints" element={<History />} />
             <Route path="/complaints/:id" element={<ComplaintDetails />} />
-            <Route path="/ai-assistant" element={<AIAssistant />} />
-            <Route path="/student/ai-assistant" element={<AIAssistant />} />
-            <Route path="/profile" element={<StudentProfile />} />
-            <Route path="/student/profile" element={<StudentProfile />} />
             <Route path="/history" element={<History />} />
+            <Route path="/ai-assistant" element={<AIAssistant />} />
+            <Route path="/profile" element={<StudentProfile />} />
           </Route>
 
-          {/* Catch-all */}
-          <Route path="*" element={<RootRedirect />} />
+          {/* Fallback */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </StoreProvider>
